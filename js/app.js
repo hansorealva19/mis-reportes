@@ -1,0 +1,495 @@
+/* Interfaz de la app */
+(function () {
+  'use strict';
+  const C = window.Core;
+  C.cargar();
+  const E = () => C.estado;
+  const $ = (s, r = document) => r.querySelector(s);
+  const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const app = $('#app');
+
+  /* ---------- utilidades de interfaz ---------- */
+  function aviso(msg) {
+    const t = $('#aviso');
+    t.textContent = msg; t.classList.add('ver');
+    clearTimeout(aviso._t); aviso._t = setTimeout(() => t.classList.remove('ver'), 2600);
+  }
+  function hoja(html, alMontar) {
+    const fondo = document.createElement('div');
+    fondo.className = 'fondo';
+    fondo.innerHTML = `<div class="panel" role="dialog" aria-modal="true"><div class="agarre"></div>${html}</div>`;
+    document.body.appendChild(fondo);
+    document.body.classList.add('sin-scroll');
+    const cerrar = () => { fondo.remove(); document.body.classList.remove('sin-scroll'); };
+    fondo.addEventListener('click', e => { if (e.target === fondo) cerrar(); });
+    $$('[data-cerrar]', fondo).forEach(b => b.addEventListener('click', cerrar));
+    if (alMontar) alMontar($('.panel', fondo), cerrar);
+    return cerrar;
+  }
+  function cabecera(titulo, atras = '#/') {
+    return `<header class="barra"><a class="atras" href="${atras}" aria-label="Volver">‹</a><h1>${titulo}</h1>
+      <a class="engranaje" href="#/ajustes" aria-label="Ajustes">⚙</a></header>`;
+  }
+  async function conCarga(boton, fn) {
+    const txt = boton.innerHTML; boton.disabled = true; boton.innerHTML = 'Preparando…';
+    try { await fn(); } catch (e) { console.error(e); alert('Ocurrió un problema: ' + e.message); }
+    finally { boton.disabled = false; boton.innerHTML = txt; }
+  }
+  const perfilIncompleto = () => !E().perfil.nombreAsistencia && !E().perfil.nombreAnexo;
+
+  /* ---------- Inicio ---------- */
+  function inicio() {
+    const h = C.hoy();
+    const lunes = C.iso(C.lunesDe(h));
+    app.innerHTML = `
+      <header class="barra inicio"><h1>Mis reportes</h1><a class="engranaje" href="#/ajustes" aria-label="Ajustes">⚙</a></header>
+      <main class="contenido">
+        ${perfilIncompleto() ? `<div class="nota-aviso">👋 Antes de empezar, entra a <a href="#/ajustes">Ajustes</a> y escribe tus datos (nombre, cargo, dependencia) o importa tus Excel anteriores.</div>` : ''}
+        <p class="pregunta">¿Qué quieres llenar?</p>
+        <a class="opcion grande azul" href="#/asistencia/${h.getFullYear()}-${C.pad(h.getMonth() + 1)}">
+          <span class="ico">🗓️</span><span><b>Reporte de asistencia</b><small>Un mes: horarios, turnos, vacaciones, licencias y feriados</small></span></a>
+        <a class="opcion grande verde" href="#/anexo/${lunes}">
+          <span class="ico">📝</span><span><b>Anexo 4</b><small>Una semana: las tareas que hiciste cada día</small></span></a>
+        <a class="opcion chica" href="#/ajustes"><span class="ico">⚙️</span><span><b>Ajustes y copia de seguridad</b><small>Tus datos, frases frecuentes, importar Excel</small></span></a>
+      </main>`;
+  }
+
+  /* ---------- Asistencia ---------- */
+  const COLOR = { normal: 'gris', turno: 'azul', posturno: 'indigo', vacaciones: 'verde', licencia: 'naranja', feriado: 'rojo', otro: 'morado' };
+
+  function asistencia(y, m) {
+    const n = C.diasDelMes(y, m);
+    const ant = new Date(y, m - 1, 1), sig = new Date(y, m + 1, 1);
+    const ruta = d => `#/asistencia/${d.getFullYear()}-${C.pad(d.getMonth() + 1)}`;
+    let lista = '';
+    for (let d = 1; d <= n; d++) {
+      const f = new Date(y, m, d), s = C.iso(f), dia = C.diaAsistencia(s);
+      const t = C.TIPOS[dia.tipo] || C.TIPOS.otro;
+      const horas = t.horas && (dia.entrada || dia.salida) ? `${dia.entrada || '--:--'} – ${dia.salida || '--:--'}` : '';
+      const finde = f.getDay() === 0 || f.getDay() === 6;
+      lista += `<button class="fila-dia ${finde ? 'finde' : ''} ${C.iso(C.hoy()) === s ? 'hoy' : ''}" data-dia="${s}">
+        <span class="fecha"><small>${C.DIAS[f.getDay()].slice(0, 3)}</small><b>${d}</b></span>
+        <span class="detalle"><span class="etq ${COLOR[dia.tipo] || 'morado'}">${dia.tipo === 'feriado' ? 'Feriado' : t.nombre}</span>
+          ${horas ? `<span class="horas">${horas}</span>` : ''}
+          ${dia.obs && dia.tipo !== 'normal' ? `<span class="obs">${esc(dia.obs)}</span>` : ''}</span>
+        <span class="lapiz">✎</span></button>`;
+    }
+    app.innerHTML = `${cabecera('Reporte de asistencia')}
+      <main class="contenido">
+        <div class="nav-periodo"><a href="${ruta(ant)}" aria-label="Mes anterior">‹</a>
+          <div><b>${C.nombreMes(m)} ${y}</b><small>Toca un día para cambiarlo</small></div>
+          <a href="${ruta(sig)}" aria-label="Mes siguiente">›</a></div>
+        <div class="acciones">
+          <button class="btn primario" id="descargar">⬇️ Descargar Excel del mes</button>
+          <button class="btn" id="imprimir">🖨️ Imprimir / PDF</button>
+          <button class="btn" id="rango">🌴 Vacaciones o licencia de varios días</button>
+          <button class="btn" id="varios">📚 Descargar varios meses</button>
+        </div>
+        <p class="ayuda">Los días que no cambies salen con horario normal (${E().perfil.entrada} a ${E().perfil.salida}). Los feriados oficiales ya están marcados.</p>
+        <div class="lista-dias">${lista}</div>
+      </main>`;
+    $$('.fila-dia').forEach(b => b.addEventListener('click', () => editarDia(b.dataset.dia, () => asistencia(y, m))));
+    $('#descargar').addEventListener('click', e => conCarga(e.currentTarget, async () => {
+      const wb = await Excel.libroAsistencia([[y, m]]);
+      await Excel.descargar(wb, `Reporte de asistencia - ${C.nombreMes(m)} ${y}.xlsx`);
+    }));
+    $('#imprimir').addEventListener('click', () => Imprimir.asistencia([[y, m]]));
+    $('#rango').addEventListener('click', () => rangoAusencia(y, m, () => asistencia(y, m)));
+    $('#varios').addEventListener('click', () => variosMeses(y, m));
+  }
+
+  function editarDia(s, alGuardar) {
+    const f = C.deIso(s);
+    const actual = C.diaAsistencia(s);
+    const p = E().perfil;
+    const d = {
+      tipo: actual.tipo, entrada: actual.entrada || p.entrada, salida: actual.salida || p.salida,
+      res: actual.res || '', feriadoNombre: actual.feriadoNombre || C.feriado(s) || '', nota: actual.nota || '', obs: actual.obs || ''
+    };
+    let obsEditada = actual.guardado && actual.obs !== C.generarObs(s, d);
+    const sig = C.iso(C.sumarDias(f, 1));
+    const botones = Object.entries(C.TIPOS).map(([k, t]) =>
+      `<button type="button" class="tipo ${COLOR[k]}" data-tipo="${k}">${t.nombre}</button>`).join('');
+    hoja(`<h2>${C.DIAS[f.getDay()].charAt(0) + C.DIAS[f.getDay()].slice(1).toLowerCase()} ${f.getDate()} de ${C.MESES[f.getMonth()].toLowerCase()}</h2>
+      <p class="paso">1. ¿Qué tipo de día fue?</p>
+      <div class="tipos">${botones}</div>
+      <div id="campos"></div>
+      <p class="paso">Así saldrá en observaciones</p>
+      <textarea id="obs" rows="3" placeholder="(vacío)"></textarea>
+      <button type="button" class="enlace" id="regenerar">↺ Volver al texto automático</button>
+      <div class="botones-fin">
+        <button class="btn" data-cerrar>Cancelar</button>
+        <button class="btn primario" id="guardar">Guardar</button>
+      </div>
+      ${actual.guardado ? '<button class="enlace peligro" id="restablecer">Quitar cambios de este día</button>' : ''}`,
+    (panel, cerrar) => {
+      const campos = $('#campos', panel), obs = $('#obs', panel);
+      const pintar = () => {
+        $$('.tipo', panel).forEach(b => b.classList.toggle('activo', b.dataset.tipo === d.tipo));
+        let h = '';
+        if (C.TIPOS[d.tipo].horas) h += `<p class="paso">2. Horario</p><div class="horas-par">
+          <label>Entrada<input type="time" id="ent" value="${d.entrada}"></label>
+          <label>Salida<input type="time" id="sal" value="${d.salida}"></label></div>`;
+        if (d.tipo === 'vacaciones' || d.tipo === 'licencia') h += `<p class="paso">2. Número de resolución</p>
+          <input id="res" inputmode="numeric" placeholder="Ej.: 005394-2026" value="${esc(d.res)}">
+          <small class="ayuda">Se escribe como "Resolución PJFSL-DFL-<b>número</b>-PJFS-LIMA"</small>
+          <p class="paso">3. ¿Hasta qué día? <small class="ayuda">(si fue un solo día, déjalo igual)</small></p>
+          <input type="date" id="hasta" min="${s}" value="${d.hasta || s}">
+          <small class="ayuda" id="cuantos"></small>`;
+        if (d.tipo === 'feriado') h += `<p class="paso">2. Nombre del feriado</p><input id="fer" value="${esc(d.feriadoNombre)}" placeholder="Ej.: NAVIDAD">`;
+        if (d.tipo === 'turno') h += `<label class="check"><input type="checkbox" id="post" ${E().dias[sig] ? '' : 'checked'}> Marcar <b>posturno</b> el día siguiente</label>`;
+        h += `<p class="paso">${d.tipo === 'otro' ? '2.' : 'Opcional:'} Nota adicional (permiso, motivo, etc.)</p>
+          <input id="nota" value="${esc(d.nota)}" placeholder="Ej.: Permiso por cita médica de 10:00 a 13:00">`;
+        campos.innerHTML = h;
+        $$('input', campos).forEach(i => { i.addEventListener('input', leer); i.addEventListener('change', leer); });
+        contar();
+        if (!obsEditada) obs.value = C.generarObs(s, d);
+      };
+      const contar = () => {
+        const c = $('#cuantos', panel);
+        if (!c) return;
+        const n = d.hasta && d.hasta > s ? Math.round((C.deIso(d.hasta) - f) / 86400000) + 1 : 1;
+        c.textContent = n > 1 ? `Se marcarán ${n} días seguidos (incluye sábados, domingos y feriados).` : 'Se marcará solo este día.';
+      };
+      const leer = () => {
+        if ($('#ent', panel)) d.entrada = $('#ent', panel).value;
+        if ($('#sal', panel)) d.salida = $('#sal', panel).value;
+        if ($('#res', panel)) d.res = $('#res', panel).value;
+        if ($('#fer', panel)) d.feriadoNombre = $('#fer', panel).value.toUpperCase();
+        if ($('#nota', panel)) d.nota = $('#nota', panel).value;
+        if ($('#hasta', panel)) d.hasta = $('#hasta', panel).value;
+        contar();
+        if (!obsEditada) obs.value = C.generarObs(s, d);
+      };
+      obs.value = obsEditada ? d.obs : C.generarObs(s, d);
+      obs.addEventListener('input', () => { obsEditada = true; });
+      $('#regenerar', panel).addEventListener('click', () => { obsEditada = false; obs.value = C.generarObs(s, d); });
+      $$('.tipo', panel).forEach(b => b.addEventListener('click', () => {
+        d.tipo = b.dataset.tipo;
+        if (d.tipo === 'normal' || d.tipo === 'otro') { d.entrada = p.entrada; d.salida = p.salida; }
+        if (d.tipo === 'turno') { d.entrada = p.entrada; d.salida = '20:00'; }
+        if (d.tipo === 'posturno') { d.entrada = p.entrada; d.salida = p.salidaPosturno; }
+        if (d.tipo === 'feriado' && !d.feriadoNombre) d.feriadoNombre = C.feriado(s) || '';
+        obsEditada = false; pintar();
+      }));
+      pintar();
+      $('#guardar', panel).addEventListener('click', () => {
+        leer();
+        const guardado = { tipo: d.tipo, obs: obs.value.trim(), nota: d.nota };
+        if (C.TIPOS[d.tipo].horas) { guardado.entrada = d.entrada; guardado.salida = d.salida; }
+        if (d.tipo === 'vacaciones' || d.tipo === 'licencia') guardado.res = d.res;
+        if (d.tipo === 'feriado') guardado.feriadoNombre = d.feriadoNombre;
+        const esDefecto = d.tipo === 'normal' && d.entrada === p.entrada && d.salida === p.salida && !guardado.obs && !C.feriado(s);
+        if (esDefecto) delete E().dias[s]; else E().dias[s] = guardado;
+        let marcados = 1;
+        if ((d.tipo === 'vacaciones' || d.tipo === 'licencia') && d.hasta && d.hasta > s) {
+          for (let x = C.sumarDias(f, 1); C.iso(x) <= d.hasta; x = C.sumarDias(x, 1)) {
+            const sx = C.iso(x);
+            E().dias[sx] = { ...guardado, obs: obsEditada ? guardado.obs : C.generarObs(sx, guardado) };
+            marcados++;
+          }
+        }
+        if (d.tipo === 'turno' && $('#post', panel) && $('#post', panel).checked) {
+          const post = { tipo: 'posturno', entrada: p.entrada, salida: p.salidaPosturno, nota: '' };
+          post.obs = C.generarObs(sig, post);
+          E().dias[sig] = post;
+        }
+        C.guardar(); cerrar(); aviso(marcados > 1 ? `${marcados} días marcados ✔` : 'Guardado ✔'); alGuardar();
+      });
+      const r = $('#restablecer', panel);
+      if (r) r.addEventListener('click', () => { delete E().dias[s]; C.guardar(); cerrar(); aviso('Día restablecido'); alGuardar(); });
+    });
+  }
+
+  function rangoAusencia(y, m, alGuardar) {
+    const ini = `${y}-${C.pad(m + 1)}-01`;
+    hoja(`<h2>Vacaciones o licencia de varios días</h2>
+      <p class="paso">1. ¿Qué fue?</p>
+      <div class="tipos dos"><button class="tipo verde activo" data-t="vacaciones">Vacaciones</button><button class="tipo naranja" data-t="licencia">Licencia por enfermedad</button></div>
+      <p class="paso">2. ¿Desde qué día hasta qué día? (incluye sábados y domingos)</p>
+      <div class="horas-par"><label>Desde<input type="date" id="desde" value="${ini}"></label><label>Hasta<input type="date" id="hasta" value="${ini}"></label></div>
+      <p class="paso">3. Número de resolución</p>
+      <input id="res" placeholder="Ej.: 005394-2026">
+      <div class="botones-fin"><button class="btn" data-cerrar>Cancelar</button><button class="btn primario" id="aplicar">Marcar días</button></div>`,
+    (panel, cerrar) => {
+      let tipo = 'vacaciones';
+      $$('[data-t]', panel).forEach(b => b.addEventListener('click', () => {
+        tipo = b.dataset.t; $$('[data-t]', panel).forEach(x => x.classList.toggle('activo', x === b));
+      }));
+      $('#aplicar', panel).addEventListener('click', () => {
+        const a = $('#desde', panel).value, b = $('#hasta', panel).value;
+        if (!a || !b || a > b) { alert('Revisa las fechas: "desde" debe ser antes o igual que "hasta".'); return; }
+        let d = C.deIso(a), n = 0;
+        const res = $('#res', panel).value.trim();
+        while (C.iso(d) <= b) {
+          const s = C.iso(d);
+          const x = { tipo, res, nota: '' };
+          x.obs = C.generarObs(s, x);
+          E().dias[s] = x; n++;
+          d = C.sumarDias(d, 1);
+        }
+        C.guardar(); cerrar(); aviso(`${n} días marcados ✔`); alGuardar();
+      });
+    });
+  }
+
+  function variosMeses(y, m) {
+    const val = `${y}-${C.pad(m + 1)}`;
+    hoja(`<h2>Descargar varios meses</h2><p class="ayuda">Se crea un solo Excel con una hoja por mes.</p>
+      <div class="horas-par"><label>Desde<input type="month" id="desde" value="${val}"></label><label>Hasta<input type="month" id="hasta" value="${val}"></label></div>
+      <div class="botones-fin"><button class="btn" id="imp">🖨️ Imprimir</button><button class="btn primario" id="ok">⬇️ Descargar</button></div>`,
+    (panel, cerrar) => {
+      const meses = () => {
+        const a = $('#desde', panel).value, b = $('#hasta', panel).value;
+        if (!a || !b || a > b) { alert('Revisa los meses.'); return null; }
+        const out = []; let [yy, mm] = a.split('-').map(Number); mm--;
+        while (`${yy}-${C.pad(mm + 1)}` <= b) { out.push([yy, mm]); mm++; if (mm > 11) { mm = 0; yy++; } }
+        return out;
+      };
+      $('#ok', panel).addEventListener('click', e => { const ms = meses(); if (!ms) return; conCarga(e.currentTarget, async () => {
+        const wb = await Excel.libroAsistencia(ms);
+        const [a, b] = [ms[0], ms[ms.length - 1]];
+        await Excel.descargar(wb, `Reporte de asistencia - ${C.nombreMes(a[1])} ${a[0]} a ${C.nombreMes(b[1])} ${b[0]}.xlsx`);
+        cerrar();
+      }); });
+      $('#imp', panel).addEventListener('click', () => { const ms = meses(); if (ms) { cerrar(); Imprimir.asistencia(ms); } });
+    });
+  }
+
+  /* ---------- Anexo 4 ---------- */
+  function guardarDiaAnexo(semana, k, datos) {
+    const sem = E().anexo[semana] || (E().anexo[semana] = { dias: {} });
+    sem.dias[k] = datos;
+    C.guardar();
+  }
+
+  function anexo(semana) {
+    const lunes = C.deIso(semana);
+    const filas = C.filasSemana(semana);
+    const ruta = d => `#/anexo/${C.iso(d)}`;
+    let tarjetas = '';
+    for (let k = 0; k < 7; k++) {
+      const f = C.sumarDias(lunes, k), s = C.iso(f), a = C.diaAsistencia(s), fila = filas[k];
+      const etiqueta = a.tipo !== 'normal' ? `<span class="etq ${COLOR[a.tipo]}">${a.tipo === 'feriado' ? 'Feriado' : C.TIPOS[a.tipo].nombre}</span>` : '';
+      const nombre = `${C.DIAS[f.getDay()]} ${C.pad(f.getDate())}/${C.pad(f.getMonth() + 1)}`;
+      const finde = k >= 5;
+      if (finde && !(fila.desc || '').trim() && !fila.guardado) {
+        tarjetas += `<div class="tarjeta plegada"><div class="tarjeta-top"><span class="num">${k + 1}</span><b>${nombre}</b>${etiqueta}</div>
+          <p class="ayuda">Los sábados y domingos solo se llenan si hubo turno.</p>
+          <button class="btn chico" data-llenar="${k}">Llenar este día</button></div>`;
+        continue;
+      }
+      tarjetas += `<div class="tarjeta" data-k="${k}">
+        <div class="tarjeta-top"><span class="num">${k + 1}</span><b>${nombre}</b>${etiqueta}${fila.auto ? '<span class="sugerido">sugerido</span>' : ''}</div>
+        <label class="campo">¿Qué hiciste este día?<textarea data-c="desc" rows="4">${esc(fila.desc)}</textarea></label>
+        <div class="chips">${E().frases.map((t, i) => `<button type="button" class="chip" data-frase="${i}">+ ${esc(t.trim())}</button>`).join('')}</div>
+        <div class="fila-campos">
+          <label class="campo corto">Cantidad<input data-c="cant" inputmode="numeric" value="${esc(fila.cant)}"></label>
+          <div class="campo">Prioridad<div class="segmento">${['A', 'B', 'C'].map(x => `<button type="button" data-prio="${x}" class="${fila.prio === x ? 'activo' : ''}">${x}</button>`).join('')}</div></div>
+        </div>
+        <label class="campo">Observaciones<input data-c="obs" value="${esc(fila.obs)}" placeholder="Ej.: Caso Ventosilla: 3 h."></label>
+        <details><summary>Más opciones</summary>
+          <label class="check"><input type="checkbox" data-c="marca" ${fila.marca ? 'checked' : ''}> Poner la X en ${C.DIAS_CORTO[k]}</label>
+          <div class="fila-campos"><label class="campo">Indicador<input data-c="ind" value="${esc(fila.ind)}"></label>
+          <label class="campo">N° Sección-POI<input data-c="poi" value="${esc(fila.poi)}"></label></div>
+          <div class="mini-botones">
+            ${k > 0 ? '<button type="button" class="btn chico" data-accion="copiar">📋 Copiar del día anterior</button>' : ''}
+            <button type="button" class="btn chico" data-accion="sugerido">↺ Volver a lo sugerido</button>
+            <button type="button" class="btn chico" data-accion="vaciar">🗑 Dejar en blanco</button>
+          </div>
+        </details></div>`;
+    }
+    app.innerHTML = `${cabecera('Anexo 4')}
+      <main class="contenido">
+        <div class="nav-periodo"><a href="${ruta(C.sumarDias(lunes, -7))}" aria-label="Semana anterior">‹</a>
+          <div><b id="titulo-semana">${C.textoSemana(semana, filas).toLowerCase()}</b><small><label class="ir-fecha">📅 Ir a otra semana<input type="date" id="ir" value="${semana}"></label></small></div>
+          <a href="${ruta(C.sumarDias(lunes, 7))}" aria-label="Semana siguiente">›</a></div>
+        <div class="acciones">
+          <button class="btn primario" id="descargar">⬇️ Descargar Excel de la semana</button>
+          <button class="btn" id="imprimir">🖨️ Imprimir / PDF</button>
+          <button class="btn" id="varias">📚 Descargar varias semanas</button>
+        </div>
+        <p class="ayuda">Cada número es un día: 1 = lunes … 5 = viernes. Las vacaciones, licencias, feriados y turnos se toman del reporte de asistencia. Todo se guarda solo.</p>
+        ${tarjetas}
+      </main>`;
+
+    const actualizarTitulo = () => { $('#titulo-semana').textContent = C.textoSemana(semana).toLowerCase(); };
+    $$('.tarjeta[data-k]').forEach(t => {
+      const k = +t.dataset.k;
+      const contar = () => {
+        const c = $('#cuantos', panel);
+        if (!c) return;
+        const n = d.hasta && d.hasta > s ? Math.round((C.deIso(d.hasta) - f) / 86400000) + 1 : 1;
+        c.textContent = n > 1 ? `Se marcarán ${n} días seguidos (incluye sábados, domingos y feriados).` : 'Se marcará solo este día.';
+      };
+      const leer = () => {
+        const prio = $('.segmento .activo', t);
+        const datos = {
+          desc: $('[data-c=desc]', t).value, cant: $('[data-c=cant]', t).value, obs: $('[data-c=obs]', t).value,
+          ind: $('[data-c=ind]', t).value, poi: $('[data-c=poi]', t).value, prio: prio ? prio.dataset.prio : '',
+          marca: $('[data-c=marca]', t).checked
+        };
+        guardarDiaAnexo(semana, k, datos);
+        const s = $('.sugerido', t); if (s) s.remove();
+        actualizarTitulo();
+      };
+      const ta = $('[data-c=desc]', t);
+      const ajustar = () => { ta.style.height = 'auto'; ta.style.height = (ta.scrollHeight + 2) + 'px'; };
+      ajustar(); ta.addEventListener('input', ajustar);
+      $$('input, textarea', t).forEach(i => i.addEventListener('input', leer));
+      $$('input[type=checkbox]', t).forEach(i => i.addEventListener('change', leer));
+      $$('[data-prio]', t).forEach(b => b.addEventListener('click', () => {
+        const ya = b.classList.contains('activo');
+        $$('[data-prio]', t).forEach(x => x.classList.remove('activo'));
+        if (!ya) b.classList.add('activo');
+        leer();
+      }));
+      $$('[data-frase]', t).forEach(b => b.addEventListener('click', () => {
+        const frase = E().frases[+b.dataset.frase];
+        let v = ta.value.trimEnd();
+        if (v && !/[.,;:]$/.test(v)) v += ',';
+        ta.value = (v ? v + ' ' : '') + frase.trimStart();
+        if (!/\s$/.test(frase)) ta.value = ta.value.replace(/[.,]?$/, '.');
+        ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length);
+        ajustar(); leer();
+      }));
+      $$('[data-accion]', t).forEach(b => b.addEventListener('click', () => {
+        const acc = b.dataset.accion;
+        if (acc === 'copiar') {
+          const prev = C.diaAnexo(semana, k - 1);
+          guardarDiaAnexo(semana, k, { ...prev, marca: true, guardado: undefined, auto: undefined });
+        } else if (acc === 'sugerido') {
+          const sem = E().anexo[semana]; if (sem && sem.dias) delete sem.dias[k]; C.guardar();
+        } else if (acc === 'vaciar') {
+          guardarDiaAnexo(semana, k, { desc: '', marca: false, cant: '', prio: '', ind: '', poi: '', obs: '' });
+        }
+        const y = window.scrollY; anexo(semana); window.scrollTo(0, y);
+      }));
+    });
+    $$('[data-llenar]').forEach(b => b.addEventListener('click', () => {
+      const k = +b.dataset.llenar;
+      const p = E().perfil;
+      guardarDiaAnexo(semana, k, { desc: p.textoInicial, marca: true, cant: p.cantidad, prio: p.prioridad, ind: '', poi: '', obs: '' });
+      const y = window.scrollY; anexo(semana); window.scrollTo(0, y);
+    }));
+    $('#ir').addEventListener('change', e => { if (e.target.value) location.hash = `#/anexo/${C.iso(C.lunesDe(C.deIso(e.target.value)))}`; });
+    $('#descargar').addEventListener('click', e => conCarga(e.currentTarget, async () => {
+      const wb = await Excel.libroAnexo([semana]);
+      await Excel.descargar(wb, `Anexo 4 - Semana del ${C.textoSemana(semana).toLowerCase()}.xlsx`);
+    }));
+    $('#imprimir').addEventListener('click', () => Imprimir.anexo([semana]));
+    $('#varias').addEventListener('click', () => variasSemanas(semana));
+  }
+
+  function variasSemanas(semana) {
+    hoja(`<h2>Descargar varias semanas</h2><p class="ayuda">Se crea un solo Excel con una hoja por semana. Elige cualquier día de la primera y de la última semana.</p>
+      <div class="horas-par"><label>Desde<input type="date" id="desde" value="${semana}"></label><label>Hasta<input type="date" id="hasta" value="${semana}"></label></div>
+      <div class="botones-fin"><button class="btn" id="imp">🖨️ Imprimir</button><button class="btn primario" id="ok">⬇️ Descargar</button></div>`,
+    (panel, cerrar) => {
+      const semanas = () => {
+        const a = $('#desde', panel).value, b = $('#hasta', panel).value;
+        if (!a || !b || a > b) { alert('Revisa las fechas.'); return null; }
+        const out = []; let d = C.lunesDe(C.deIso(a));
+        while (C.iso(d) <= b) { out.push(C.iso(d)); d = C.sumarDias(d, 7); }
+        return out;
+      };
+      $('#ok', panel).addEventListener('click', e => { const ss = semanas(); if (!ss) return; conCarga(e.currentTarget, async () => {
+        const wb = await Excel.libroAnexo(ss);
+        const f = d => { const x = C.deIso(d); return `${C.pad(x.getDate())}-${C.pad(x.getMonth() + 1)}-${x.getFullYear()}`; };
+        await Excel.descargar(wb, `Anexo 4 - semanas del ${f(ss[0])} al ${f(ss[ss.length - 1])}.xlsx`);
+        cerrar();
+      }); });
+      $('#imp', panel).addEventListener('click', () => { const ss = semanas(); if (ss) { cerrar(); Imprimir.anexo(ss); } });
+    });
+  }
+
+  /* ---------- Ajustes ---------- */
+  function ajustes() {
+    const p = E().perfil;
+    const campo = (k, t, ph = '') => `<label class="campo">${t}<input data-p="${k}" value="${esc(p[k])}" placeholder="${esc(ph)}"></label>`;
+    app.innerHTML = `${cabecera('Ajustes')}
+      <main class="contenido">
+        <section class="caja"><h2>📥 Importar mis Excel anteriores</h2>
+          <p class="ayuda">Elige tus archivos de asistencia o del Anexo 4. La app reconoce cada hoja y copia los datos.</p>
+          <label class="btn primario archivo">Elegir archivos Excel<input type="file" id="importar" accept=".xlsx" multiple></label>
+          <div id="resultado"></div></section>
+        <section class="caja"><h2>🗓️ Datos del reporte de asistencia</h2>
+          ${campo('nombreAsistencia', 'Apellidos y nombres', 'APELLIDOS NOMBRES')}
+          ${campo('cargoAsistencia', 'Cargo', 'FISCAL ADJUNTA PROVINCIAL (P)')}
+          ${campo('dependencia', 'Dependencia')}
+          <div class="horas-par"><label>Entrada normal<input type="time" data-p="entrada" value="${p.entrada}"></label>
+          <label>Salida normal<input type="time" data-p="salida" value="${p.salida}"></label></div>
+          <label class="campo">Salida del posturno<input type="time" data-p="salidaPosturno" value="${p.salidaPosturno}"></label></section>
+        <section class="caja"><h2>📝 Datos del Anexo 4</h2>
+          ${campo('organo', 'Órgano / Fiscalía')}
+          ${campo('despacho', 'Unidad orgánica / Despacho')}
+          ${campo('nombreAnexo', 'Nombre y apellido', 'NOMBRES APELLIDOS')}
+          ${campo('cargoAnexo', 'Cargo o función')}
+          <label class="campo">Texto con el que empieza cada día<textarea data-p="textoInicial" rows="3">${esc(p.textoInicial)}</textarea></label>
+          <div class="fila-campos">${campo('cantidad', 'Cantidad por defecto')}${campo('prioridad', 'Prioridad por defecto')}</div>
+          <label class="campo">Frases frecuentes (una por línea; aparecen como botones)<textarea id="frases" rows="8">${esc(E().frases.join('\n'))}</textarea></label></section>
+        <section class="caja"><h2>💾 Copia de seguridad</h2>
+          <p class="ayuda">Tus datos se guardan solo en este equipo. Descarga una copia de vez en cuando, o para pasar tus datos a otro celular o computadora.</p>
+          <button class="btn" id="respaldo">⬇️ Descargar copia</button>
+          <label class="btn archivo">⬆️ Restaurar copia<input type="file" id="restaurar" accept=".json"></label>
+          <button class="enlace peligro" id="borrar">Borrar todos los datos</button></section>
+        <p class="ayuda centro">Registro fiscal · funciona sin internet una vez instalada</p>
+      </main>`;
+    $$('[data-p]').forEach(i => i.addEventListener('input', () => {
+      p[i.dataset.p] = i.type === 'time' ? i.value : i.value; C.guardar();
+    }));
+    $('#frases').addEventListener('input', e => {
+      E().frases = e.target.value.split('\n').map(x => x.replace(/\s+$/, ' ').replace(/^\s+/, '')).filter(x => x.trim());
+      C.guardar();
+    });
+    $('#importar').addEventListener('change', async e => {
+      const out = $('#resultado'); out.innerHTML = '<p class="ayuda">Leyendo…</p>';
+      let msg = '';
+      for (const file of e.target.files) {
+        try {
+          const r = await Importar.importarArchivo(file);
+          msg += `<p>✔ <b>${esc(file.name)}</b>: ${r.meses.length} mes(es) de asistencia, ${r.semanas.length} semana(s) del Anexo 4.</p>`;
+          r.errores.forEach(x => { msg += `<p class="peligro">⚠ ${esc(x)}</p>`; });
+        } catch (err) { console.error(err); msg += `<p class="peligro">✖ ${esc(file.name)}: no se pudo leer.</p>`; }
+      }
+      out.innerHTML = msg; e.target.value = '';
+      $$('[data-p]').forEach(i => { i.value = E().perfil[i.dataset.p] || ''; });
+    });
+    $('#respaldo').addEventListener('click', () => {
+      const blob = new Blob([JSON.stringify(E(), null, 1)], { type: 'application/json' });
+      const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+      a.download = `copia-registro-fiscal-${C.iso(C.hoy())}.json`; a.click();
+    });
+    $('#restaurar').addEventListener('change', async e => {
+      const f = e.target.files[0]; if (!f) return;
+      try {
+        const datos = JSON.parse(await f.text());
+        if (!datos.dias || !datos.anexo) throw new Error('archivo no válido');
+        if (!confirm('Esto reemplaza los datos actuales por los de la copia. ¿Continuar?')) return;
+        C.estado = { ...C.estadoVacio(), ...datos, perfil: { ...C.PERFIL_INICIAL, ...datos.perfil } };
+        C.guardar(); aviso('Copia restaurada ✔'); ajustes();
+      } catch (err) { alert('No se pudo restaurar: ' + err.message); }
+    });
+    $('#borrar').addEventListener('click', () => {
+      if (!confirm('¿Seguro? Se borrarán todos los días y semanas guardados en este equipo.')) return;
+      C.estado = C.estadoVacio(); C.guardar(); aviso('Datos borrados'); ajustes();
+    });
+  }
+
+  /* ---------- Rutas ---------- */
+  function ruta() {
+    const h = location.hash.replace(/^#\/?/, '').split('/');
+    window.scrollTo(0, 0);
+    if (h[0] === 'asistencia' && /^\d{4}-\d{2}$/.test(h[1] || '')) { const [y, m] = h[1].split('-').map(Number); return asistencia(y, m - 1); }
+    if (h[0] === 'anexo' && /^\d{4}-\d{2}-\d{2}$/.test(h[1] || '')) return anexo(C.iso(C.lunesDe(C.deIso(h[1]))));
+    if (h[0] === 'ajustes') return ajustes();
+    return inicio();
+  }
+  window.addEventListener('hashchange', ruta);
+  ruta();
+
+  if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+  }
+})();
