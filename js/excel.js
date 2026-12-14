@@ -206,5 +206,21 @@
     setTimeout(() => URL.revokeObjectURL(url), 30000);
   }
 
-  window.Excel = { libroAsistencia, libroAnexo, descargar, hojaAsistencia, hojaAnexo, cargarLogo };
+  // Enviar el Excel por WhatsApp, correo, etc. (menú de compartir del celular). Si no se puede, se descarga.
+  async function compartir(wb, nombreArchivo) {
+    const buf = await wb.writeBuffer();
+    const archivo = new File([buf], nombreArchivo, { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+    if (navigator.canShare && navigator.canShare({ files: [archivo] })) {
+      try { await navigator.share({ files: [archivo], title: nombreArchivo }); return 'compartido'; }
+      catch (e) { if (e.name === 'AbortError') return 'cancelado'; }
+    }
+    const url = URL.createObjectURL(archivo);
+    const a = document.createElement('a');
+    a.href = url; a.download = nombreArchivo;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 30000);
+    return 'descargado';
+  }
+
+  window.Excel = { libroAsistencia, libroAnexo, descargar, compartir, hojaAsistencia, hojaAnexo, cargarLogo };
 })();
