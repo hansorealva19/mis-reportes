@@ -167,7 +167,7 @@
       <p class="paso">Así saldrá en observaciones</p>
       <textarea id="obs" rows="3" placeholder="(vacío)"></textarea>
       <button type="button" class="enlace" id="regenerar">↺ Volver al texto automático</button>
-      ${C.completo('asis', s) ? '<p class="nota-aviso chica">✔ Este día está <b>completado</b>. Si guardas cambios con "Guardar", volverá a <b>por completar</b>.</p>' : ''}
+      ${C.completo('asis', s) ? '<p class="nota-aviso chica">✔ Este día está <b>completado</b>. Si tocas "Guardar", volverá a <b>por completar</b>.</p>' : ''}
       <div class="botones-fin">
         <button class="btn" data-cerrar>Cancelar</button>
         <button class="btn" id="guardar">💾 Guardar</button>
@@ -227,16 +227,14 @@
       pintar();
       const guardarDia = completar => {
         leer();
-        const antes = JSON.stringify(E().dias[s] || null);
         const guardado = { tipo: d.tipo, obs: obs.value.trim(), nota: d.nota };
         if (C.TIPOS[d.tipo].horas) { guardado.entrada = d.entrada; guardado.salida = d.salida; }
         if (d.tipo === 'vacaciones' || d.tipo === 'licencia') guardado.res = d.res;
         if (d.tipo === 'feriado') guardado.feriadoNombre = d.feriadoNombre;
         const esDefecto = d.tipo === 'normal' && d.entrada === p.entrada && d.salida === p.salida && !guardado.obs && !C.feriado(s);
         if (esDefecto) delete E().dias[s]; else E().dias[s] = guardado;
-        const cambio = antes !== JSON.stringify(E().dias[s] || null);
-        // Guardar y completar => completado; un cambio con "Guardar" => vuelve a por completar
-        const estadoNuevo = completar ? true : (cambio ? false : C.completo('asis', s));
+        // "Guardar y completar" => completado; "Guardar" => por completar
+        const estadoNuevo = !!completar; // "Guardar" siempre deja el día por completar
         C.marcarCompleto('asis', s, estadoNuevo);
         let marcados = 1;
         if ((d.tipo === 'vacaciones' || d.tipo === 'licencia') && d.hasta && d.hasta > s) {
@@ -421,7 +419,7 @@
           ${!vacio ? `<p class="ayuda">Cantidad: <b>${esc(fila.cant) || '—'}</b> · Prioridad: <b>${esc(fila.prio) || '—'}</b>${fila.obs ? ` · Obs.: ${esc(fila.obs)}` : ''}</p>` : ''}
         </div>
         <button type="button" class="btn ancho" id="editar-dia">✏️ Editar este día</button>
-        <p class="ayuda centro">Si guardas cambios, el día pasará a <b>por completar</b>.</p>`;
+        <p class="ayuda centro">Si tocas <b>Guardar</b>, el día pasará a <b>por completar</b>; para dejarlo listo usa <b>Guardar y marcar como completado</b>.</p>`;
       $('#editar-dia', cont).addEventListener('click', () => { const y = window.scrollY; anexo(semana, k, true); window.scrollTo(0, y); });
       return;
     }
@@ -498,9 +496,8 @@
       });
       const guardar = completar => {
         leer();
-        const cambio = !fila.guardado || textoPlano(d) !== textoPlano(original);
         guardarDiaAnexo(semana, k, d);
-        const nuevo = completar ? true : (cambio ? false : comp);
+        const nuevo = !!completar; // "Guardar" siempre deja el día por completar
         C.marcarCompleto('anexo', s, nuevo);
         C.guardar(); sucio = false;
         aviso(nuevo ? 'Guardado y completado ✔' : 'Guardado ✔ — falta marcarlo como completado');
