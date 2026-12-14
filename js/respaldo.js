@@ -62,6 +62,7 @@
 
   function aplicarEstado(estado) {
     C.estado = { ...C.estadoVacio(), ...estado, perfil: { ...C.PERFIL_INICIAL, ...(estado.perfil || {}) } };
+    if (!C.estado.completos) C.estado.completos = { asis: {}, anexo: {} };
     C.guardar();
   }
 

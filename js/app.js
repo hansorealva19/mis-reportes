@@ -91,18 +91,24 @@
     const n = C.diasDelMes(y, m);
     const ant = new Date(y, m - 1, 1), sig = new Date(y, m + 1, 1);
     const ruta = d => `#/asistencia/${d.getFullYear()}-${C.pad(d.getMonth() + 1)}`;
-    let lista = '';
+    const hoyIso = C.iso(C.hoy());
+    let lista = '', hechos = 0, pendientesPasados = 0;
     for (let d = 1; d <= n; d++) {
       const f = new Date(y, m, d), s = C.iso(f), dia = C.diaAsistencia(s);
       const t = C.TIPOS[dia.tipo] || C.TIPOS.otro;
-      const horas = t.horas && (dia.entrada || dia.salida) ? `${dia.entrada || '--:--'} – ${dia.salida || '--:--'}` : '';
       const finde = f.getDay() === 0 || f.getDay() === 6;
-      lista += `<button class="fila-dia ${finde ? 'finde' : ''} ${C.iso(C.hoy()) === s ? 'hoy' : ''}" data-dia="${s}">
-        <span class="fecha"><small>${C.DIAS[f.getDay()].slice(0, 3)}</small><b>${d}</b></span>
-        <span class="detalle"><span class="etq ${COLOR[dia.tipo] || 'morado'}">${dia.tipo === 'feriado' ? 'Feriado' : t.nombre}</span>
-          ${horas ? `<span class="horas">${horas}</span>` : ''}
-          ${dia.obs && dia.tipo !== 'normal' ? `<span class="obs">${esc(dia.obs)}</span>` : ''}</span>
-        <span class="lapiz">✎</span></button>`;
+      const horas = t.horas && (dia.entrada || dia.salida) ? `${dia.entrada || '--:--'} – ${dia.salida || '--:--'}` : '';
+      const comp = C.completo('asis', s);
+      if (comp) hechos++; else if (s <= hoyIso) pendientesPasados++;
+      lista += `<div class="fila-dia ${finde ? 'finde' : ''} ${hoyIso === s ? 'hoy' : ''} ${comp ? 'completo' : ''}">
+        <button type="button" class="fila-main" data-dia="${s}">
+          <span class="fecha"><small>${C.DIAS[f.getDay()].slice(0, 3)}</small><b>${d}</b></span>
+          <span class="detalle"><span class="etq ${COLOR[dia.tipo] || 'morado'}">${dia.tipo === 'feriado' ? 'Feriado' : t.nombre}</span>
+            ${horas ? `<span class="horas">${horas}</span>` : ''}
+            ${dia.obs && dia.tipo !== 'normal' ? `<span class="obs">${esc(dia.obs)}</span>` : ''}</span>
+          <span class="lapiz">✎</span></button>
+        <button type="button" class="marca-comp ${comp ? 'ok' : ''}" data-comp="${s}" aria-label="${comp ? 'Completado' : 'Marcar como completado'}">
+          <span>${comp ? '✔' : '○'}</span><small>${comp ? 'Listo' : 'Completar'}</small></button></div>`;
     }
     app.innerHTML = `${cabecera('Reporte de asistencia')}
       <main class="contenido">
@@ -115,16 +121,30 @@
           <button class="btn" id="rango">🌴 Vacaciones o licencia de varios días</button>
           <button class="btn" id="varios">📚 Descargar varios meses</button>
         </div>
-        <p class="ayuda">Los días que no cambies salen con horario normal (${E().perfil.entrada} a ${E().perfil.salida}). Los feriados oficiales ya están marcados.</p>
+        <div class="resumen-comp ${hechos === n ? 'todo' : ''}"><b>✔ ${hechos} de ${n} días completados</b>
+          ${pendientesPasados ? `<button class="btn chico" id="completar-pendientes">${pendientesPasados === 1 ? 'Marcar como completado el día pendiente hasta hoy' : `Marcar como completados los ${pendientesPasados} días pendientes hasta hoy`}</button>` : ''}</div>
+        <p class="ayuda">Los días que no cambies salen con horario normal (${E().perfil.entrada} a ${E().perfil.salida}). Cuando revises un día, toca <b>Completar</b>.</p>
         <div class="lista-dias">${lista}</div>
       </main>`;
-    $$('.fila-dia').forEach(b => b.addEventListener('click', () => editarDia(b.dataset.dia, () => asistencia(y, m))));
+    const volver = () => { const yy = window.scrollY; asistencia(y, m); window.scrollTo(0, yy); };
+    $$('.fila-main').forEach(b => b.addEventListener('click', () => editarDia(b.dataset.dia, volver)));
+    $$('[data-comp]').forEach(b => b.addEventListener('click', () => {
+      const s = b.dataset.comp, nuevo = !C.completo('asis', s);
+      C.marcarCompleto('asis', s, nuevo); C.guardar();
+      aviso(nuevo ? 'Día completado ✔' : 'Día marcado como por completar'); volver();
+    }));
+    const cp = $('#completar-pendientes');
+    if (cp) cp.addEventListener('click', () => {
+      if (!confirm(pendientesPasados === 1 ? '¿Marcar como completado el día pendiente?' : `¿Marcar como completados los ${pendientesPasados} días pendientes hasta hoy?`)) return;
+      for (let d = 1; d <= n; d++) { const s = C.iso(new Date(y, m, d)); if (s <= hoyIso) C.marcarCompleto('asis', s, true); }
+      C.guardar(); aviso('Días completados ✔'); volver();
+    });
     $('#descargar').addEventListener('click', e => conCarga(e.currentTarget, async () => {
       const wb = await Excel.libroAsistencia([[y, m]]);
       await Excel.descargar(wb, `Reporte de asistencia - ${C.nombreMes(m)} ${y}.xlsx`);
     }));
     $('#imprimir').addEventListener('click', () => Imprimir.asistencia([[y, m]]));
-    $('#rango').addEventListener('click', () => rangoAusencia(y, m, () => asistencia(y, m)));
+    $('#rango').addEventListener('click', () => rangoAusencia(y, m, volver));
     $('#varios').addEventListener('click', () => variosMeses(y, m));
   }
 
@@ -147,10 +167,12 @@
       <p class="paso">Así saldrá en observaciones</p>
       <textarea id="obs" rows="3" placeholder="(vacío)"></textarea>
       <button type="button" class="enlace" id="regenerar">↺ Volver al texto automático</button>
+      ${C.completo('asis', s) ? '<p class="nota-aviso chica">✔ Este día está <b>completado</b>. Si guardas cambios con "Guardar", volverá a <b>por completar</b>.</p>' : ''}
       <div class="botones-fin">
         <button class="btn" data-cerrar>Cancelar</button>
-        <button class="btn primario" id="guardar">Guardar</button>
+        <button class="btn" id="guardar">💾 Guardar</button>
       </div>
+      <button class="btn verde-btn ancho" id="guardar-comp">✅ Guardar y marcar como completado</button>
       ${actual.guardado ? '<button class="enlace peligro" id="restablecer">Quitar cambios de este día</button>' : ''}`,
     (panel, cerrar) => {
       const campos = $('#campos', panel), obs = $('#obs', panel);
@@ -203,19 +225,25 @@
         obsEditada = false; pintar();
       }));
       pintar();
-      $('#guardar', panel).addEventListener('click', () => {
+      const guardarDia = completar => {
         leer();
+        const antes = JSON.stringify(E().dias[s] || null);
         const guardado = { tipo: d.tipo, obs: obs.value.trim(), nota: d.nota };
         if (C.TIPOS[d.tipo].horas) { guardado.entrada = d.entrada; guardado.salida = d.salida; }
         if (d.tipo === 'vacaciones' || d.tipo === 'licencia') guardado.res = d.res;
         if (d.tipo === 'feriado') guardado.feriadoNombre = d.feriadoNombre;
         const esDefecto = d.tipo === 'normal' && d.entrada === p.entrada && d.salida === p.salida && !guardado.obs && !C.feriado(s);
         if (esDefecto) delete E().dias[s]; else E().dias[s] = guardado;
+        const cambio = antes !== JSON.stringify(E().dias[s] || null);
+        // Guardar y completar => completado; un cambio con "Guardar" => vuelve a por completar
+        const estadoNuevo = completar ? true : (cambio ? false : C.completo('asis', s));
+        C.marcarCompleto('asis', s, estadoNuevo);
         let marcados = 1;
         if ((d.tipo === 'vacaciones' || d.tipo === 'licencia') && d.hasta && d.hasta > s) {
           for (let x = C.sumarDias(f, 1); C.iso(x) <= d.hasta; x = C.sumarDias(x, 1)) {
             const sx = C.iso(x);
             E().dias[sx] = { ...guardado, obs: obsEditada ? guardado.obs : C.generarObs(sx, guardado) };
+            C.marcarCompleto('asis', sx, estadoNuevo);
             marcados++;
           }
         }
@@ -223,11 +251,19 @@
           const post = { tipo: 'posturno', entrada: p.entrada, salida: p.salidaPosturno, nota: '' };
           post.obs = C.generarObs(sig, post);
           E().dias[sig] = post;
+          C.marcarCompleto('asis', sig, false);
         }
-        C.guardar(); cerrar(); aviso(marcados > 1 ? `${marcados} días marcados ✔` : 'Guardado ✔'); alGuardar();
-      });
+        C.guardar(); cerrar();
+        aviso((marcados > 1 ? `${marcados} días guardados` : 'Guardado') + (estadoNuevo ? ' y completado ✔' : ' ✔ (por completar)'));
+        alGuardar();
+      };
+      $('#guardar', panel).addEventListener('click', () => guardarDia(false));
+      $('#guardar-comp', panel).addEventListener('click', () => guardarDia(true));
       const r = $('#restablecer', panel);
-      if (r) r.addEventListener('click', () => { delete E().dias[s]; C.guardar(); cerrar(); aviso('Día restablecido'); alGuardar(); });
+      if (r) r.addEventListener('click', () => {
+        if (!confirm('¿Quitar los cambios de este día? Volverá al horario normal.')) return;
+        delete E().dias[s]; C.marcarCompleto('asis', s, false); C.guardar(); cerrar(); aviso('Día restablecido (por completar)'); alGuardar();
+      });
     });
   }
 
@@ -255,10 +291,10 @@
           const s = C.iso(d);
           const x = { tipo, res, nota: '' };
           x.obs = C.generarObs(s, x);
-          E().dias[s] = x; n++;
+          E().dias[s] = x; C.marcarCompleto('asis', s, true); n++;
           d = C.sumarDias(d, 1);
         }
-        C.guardar(); cerrar(); aviso(`${n} días marcados ✔`); alGuardar();
+        C.guardar(); cerrar(); aviso(`${n} días marcados y completados ✔`); alGuardar();
       });
     });
   }
@@ -287,47 +323,40 @@
   }
 
   /* ---------- Anexo 4 ---------- */
+  let sucio = false; // hay cambios escritos en un día del Anexo que aún no se guardan
+
   function guardarDiaAnexo(semana, k, datos) {
     const sem = E().anexo[semana] || (E().anexo[semana] = { dias: {} });
-    sem.dias[k] = datos;
-    C.guardar();
+    const limpio = { ...datos }; delete limpio.guardado; delete limpio.auto;
+    sem.dias[k] = limpio;
   }
+  const textoPlano = d => JSON.stringify(['desc', 'marca', 'cant', 'prio', 'ind', 'poi', 'obs'].map(c => d[c] === undefined ? '' : d[c]));
 
-  function anexo(semana) {
+  function anexo(semana, abierto = -1, editando = false) {
+    sucio = false;
     const lunes = C.deIso(semana);
     const filas = C.filasSemana(semana);
     const ruta = d => `#/anexo/${C.iso(d)}`;
-    let tarjetas = '';
+    let items = '', hechos = 0;
     for (let k = 0; k < 7; k++) {
       const f = C.sumarDias(lunes, k), s = C.iso(f), a = C.diaAsistencia(s), fila = filas[k];
+      const comp = C.completo('anexo', s); if (comp) hechos++;
+      const finde = k >= 5;
+      const vacio = !(fila.desc || '').trim();
       const etiqueta = a.tipo !== 'normal' ? `<span class="etq ${COLOR[a.tipo]}">${a.tipo === 'feriado' ? 'Feriado' : C.TIPOS[a.tipo].nombre}</span>` : '';
       const nombre = `${C.DIAS[f.getDay()]} ${C.pad(f.getDate())}/${C.pad(f.getMonth() + 1)}`;
-      const finde = k >= 5;
-      if (finde && !(fila.desc || '').trim() && !fila.guardado) {
-        tarjetas += `<div class="tarjeta plegada"><div class="tarjeta-top"><span class="num">${k + 1}</span><b>${nombre}</b>${etiqueta}</div>
-          <p class="ayuda">Los sábados y domingos solo se llenan si hubo turno.</p>
-          <button class="btn chico" data-llenar="${k}">Llenar este día</button></div>`;
-        continue;
-      }
-      tarjetas += `<div class="tarjeta" data-k="${k}">
-        <div class="tarjeta-top"><span class="num">${k + 1}</span><b>${nombre}</b>${etiqueta}${fila.auto ? '<span class="sugerido">sugerido</span>' : ''}</div>
-        <label class="campo">¿Qué hiciste este día?<textarea data-c="desc" rows="4">${esc(fila.desc)}</textarea></label>
-        <div class="chips">${E().frases.map((t, i) => `<button type="button" class="chip" data-frase="${i}">+ ${esc(t.trim())}</button>`).join('')}</div>
-        <div class="fila-campos">
-          <label class="campo corto">Cantidad<input data-c="cant" inputmode="numeric" value="${esc(fila.cant)}"></label>
-          <div class="campo">Prioridad<div class="segmento">${['A', 'B', 'C'].map(x => `<button type="button" data-prio="${x}" class="${fila.prio === x ? 'activo' : ''}">${x}</button>`).join('')}</div></div>
-        </div>
-        <label class="campo">Observaciones<input data-c="obs" value="${esc(fila.obs)}" placeholder="Ej.: Caso Ventosilla: 3 h."></label>
-        <details><summary>Más opciones</summary>
-          <label class="check"><input type="checkbox" data-c="marca" ${fila.marca ? 'checked' : ''}> Poner la X en ${C.DIAS_CORTO[k]}</label>
-          <div class="fila-campos"><label class="campo">Indicador<input data-c="ind" value="${esc(fila.ind)}"></label>
-          <label class="campo">N° Sección-POI<input data-c="poi" value="${esc(fila.poi)}"></label></div>
-          <div class="mini-botones">
-            ${k > 0 ? '<button type="button" class="btn chico" data-accion="copiar">📋 Copiar del día anterior</button>' : ''}
-            <button type="button" class="btn chico" data-accion="sugerido">↺ Volver a lo sugerido</button>
-            <button type="button" class="btn chico" data-accion="vaciar">🗑 Dejar en blanco</button>
-          </div>
-        </details></div>`;
+      const resumen = vacio ? (finde ? 'Sin actividades (no hubo turno)' : 'En blanco') : esc(fila.desc.length > 80 ? fila.desc.slice(0, 80) + '…' : fila.desc);
+      const est = comp ? '<span class="estado ok">✔ Completado</span>'
+        : `<span class="estado pend">${fila.guardado ? 'Guardado · por completar' : 'Por completar'}</span>`;
+      items += `<div class="dia-anexo ${comp ? 'completo' : ''} ${finde ? 'finde' : ''} ${k === abierto ? 'abierto' : ''}" data-k="${k}">
+        <button type="button" class="dia-cab" data-abrir="${k}" aria-expanded="${k === abierto}">
+          <span class="num">${comp ? '✔' : k + 1}</span>
+          <span class="dia-info"><span class="dia-nombre"><b>${nombre}</b>${etiqueta}</span><small>${resumen}</small>${est}</span>
+          <span class="flecha">${k === abierto ? '▴' : '▾'}</span></button>
+        ${!comp && k !== abierto ? `<div class="dia-rapido">
+          <button type="button" class="btn chico verde-btn" data-completar="${k}">✅ Marcar completado</button>
+          <button type="button" class="btn chico" data-abrir="${k}">✎ ${vacio && finde ? 'Llenar' : 'Revisar / editar'}</button></div>` : ''}
+        ${k === abierto ? '<div class="dia-cuerpo"></div>' : ''}</div>`;
     }
     app.innerHTML = `${cabecera('Anexo 4')}
       <main class="contenido">
@@ -339,42 +368,114 @@
           <button class="btn" id="imprimir">🖨️ Imprimir / PDF</button>
           <button class="btn" id="varias">📚 Descargar varias semanas</button>
         </div>
-        <p class="ayuda">Cada número es un día: 1 = lunes … 5 = viernes. Las vacaciones, licencias, feriados y turnos se toman del reporte de asistencia. Todo se guarda solo.</p>
-        ${tarjetas}
+        <div class="resumen-comp ${hechos === 7 ? 'todo' : ''}"><b>✔ ${hechos} de 7 días completados</b></div>
+        <p class="ayuda">Toca un día para abrirlo. Lo que escribas <b>solo se guarda al tocar Guardar</b>. Sábados y domingos van en blanco salvo que haya turno o posturno.</p>
+        ${items}
       </main>`;
 
-    const actualizarTitulo = () => { $('#titulo-semana').textContent = C.textoSemana(semana).toLowerCase(); };
-    $$('.tarjeta[data-k]').forEach(t => {
-      const k = +t.dataset.k;
-      const contar = () => {
-        const c = $('#cuantos', panel);
-        if (!c) return;
-        const n = d.hasta && d.hasta > s ? Math.round((C.deIso(d.hasta) - f) / 86400000) + 1 : 1;
-        c.textContent = n > 1 ? `Se marcarán ${n} días seguidos (incluye sábados, domingos y feriados).` : 'Se marcará solo este día.';
-      };
-      const leer = () => {
-        const prio = $('.segmento .activo', t);
-        const datos = {
-          desc: $('[data-c=desc]', t).value, cant: $('[data-c=cant]', t).value, obs: $('[data-c=obs]', t).value,
-          ind: $('[data-c=ind]', t).value, poi: $('[data-c=poi]', t).value, prio: prio ? prio.dataset.prio : '',
-          marca: $('[data-c=marca]', t).checked
-        };
-        guardarDiaAnexo(semana, k, datos);
-        const s = $('.sugerido', t); if (s) s.remove();
-        actualizarTitulo();
-      };
-      const ta = $('[data-c=desc]', t);
+    const volver = (ab = -1) => { const y = window.scrollY; anexo(semana, ab); window.scrollTo(0, y); };
+    $$('[data-abrir]').forEach(b => b.addEventListener('click', () => {
+      const k = +b.dataset.abrir;
+      if (sucio && !confirm('Tienes cambios sin guardar en el día abierto. ¿Descartarlos?')) return;
+      const y = window.scrollY;
+      anexo(semana, k === abierto ? -1 : k);
+      window.scrollTo(0, y);
+      const el = $(`.dia-anexo[data-k="${k}"]`); if (el && k !== abierto) el.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    }));
+    $$('[data-completar]').forEach(b => b.addEventListener('click', () => {
+      const k = +b.dataset.completar, s = C.iso(C.sumarDias(lunes, k));
+      if (sucio && !confirm('Tienes cambios sin guardar en el día abierto. ¿Descartarlos?')) return;
+      // fija lo que se ve (incluida la sugerencia) para que no cambie después
+      if (!filas[k].guardado) guardarDiaAnexo(semana, k, filas[k]);
+      C.marcarCompleto('anexo', s, true); C.guardar();
+      aviso('Día completado ✔'); volver();
+    }));
+    if (abierto >= 0) cuerpoDiaAnexo(semana, abierto, filas[abierto], editando, volver);
+
+    $('#ir').addEventListener('change', e => {
+      if (!e.target.value) return;
+      if (sucio && !confirm('Tienes cambios sin guardar. ¿Salir sin guardar?')) { e.target.value = semana; return; }
+      sucio = false; location.hash = `#/anexo/${C.iso(C.lunesDe(C.deIso(e.target.value)))}`;
+    });
+    $('#descargar').addEventListener('click', e => {
+      if (sucio && !confirm('Tienes cambios sin guardar; el Excel saldrá sin ellos. ¿Continuar?')) return;
+      conCarga(e.currentTarget, async () => {
+        const wb = await Excel.libroAnexo([semana]);
+        await Excel.descargar(wb, `Anexo 4 - Semana del ${C.textoSemana(semana).toLowerCase()}.xlsx`);
+      });
+    });
+    $('#imprimir').addEventListener('click', () => Imprimir.anexo([semana]));
+    $('#varias').addEventListener('click', () => variasSemanas(semana));
+  }
+
+  function cuerpoDiaAnexo(semana, k, fila, editando, volver) {
+    const cont = $(`.dia-anexo[data-k="${k}"] .dia-cuerpo`);
+    const s = C.iso(C.sumarDias(C.deIso(semana), k));
+    const comp = C.completo('anexo', s);
+
+    // Día completado: se muestra para leer; "Editar" lo abre para cambiarlo
+    if (comp && !editando) {
+      const vacio = !(fila.desc || '').trim();
+      cont.innerHTML = `<div class="lectura">
+          ${vacio ? '<p class="ayuda">Sin actividades.</p>' : `<p class="texto-dia">${esc(fila.desc).replace(/\n/g, '<br>')}</p>`}
+          ${!vacio ? `<p class="ayuda">Cantidad: <b>${esc(fila.cant) || '—'}</b> · Prioridad: <b>${esc(fila.prio) || '—'}</b>${fila.obs ? ` · Obs.: ${esc(fila.obs)}` : ''}</p>` : ''}
+        </div>
+        <button type="button" class="btn ancho" id="editar-dia">✏️ Editar este día</button>
+        <p class="ayuda centro">Si guardas cambios, el día pasará a <b>por completar</b>.</p>`;
+      $('#editar-dia', cont).addEventListener('click', () => { const y = window.scrollY; anexo(semana, k, true); window.scrollTo(0, y); });
+      return;
+    }
+
+    const original = { ...fila };
+    const d = { ...fila }; delete d.guardado; delete d.auto;
+    const pintar = () => {
+      cont.innerHTML = `
+        ${fila.auto ? '<p class="sugerido-nota">Texto sugerido según tu asistencia. Revísalo y toca Guardar.</p>' : ''}
+        <label class="campo">¿Qué hiciste este día?<textarea data-c="desc" rows="4">${esc(d.desc)}</textarea></label>
+        <div class="chips">${E().frases.map((t, i) => `<button type="button" class="chip" data-frase="${i}">+ ${esc(t.trim())}</button>`).join('')}</div>
+        <div class="fila-campos">
+          <label class="campo corto">Cantidad<input data-c="cant" inputmode="numeric" value="${esc(d.cant)}"></label>
+          <div class="campo">Prioridad<div class="segmento">${['A', 'B', 'C'].map(x => `<button type="button" data-prio="${x}" class="${d.prio === x ? 'activo' : ''}">${x}</button>`).join('')}</div></div>
+        </div>
+        <label class="campo">Observaciones<input data-c="obs" value="${esc(d.obs)}" placeholder="Ej.: Caso Ventosilla: 3 h."></label>
+        <details><summary>Más opciones</summary>
+          <label class="check"><input type="checkbox" data-c="marca" ${d.marca ? 'checked' : ''}> Poner la X en ${C.DIAS_CORTO[k]}</label>
+          <div class="fila-campos"><label class="campo">Indicador<input data-c="ind" value="${esc(d.ind)}"></label>
+          <label class="campo">N° Sección-POI<input data-c="poi" value="${esc(d.poi)}"></label></div>
+          <div class="mini-botones">
+            ${k > 0 ? '<button type="button" class="btn chico" data-accion="copiar">📋 Copiar del día anterior</button>' : ''}
+            <button type="button" class="btn chico" data-accion="sugerido">↺ Volver a lo sugerido</button>
+            <button type="button" class="btn chico" data-accion="vaciar">🗑 Dejar en blanco</button>
+          </div>
+        </details>
+        <p class="aviso-sucio" hidden>● Cambios sin guardar</p>
+        <div class="botones-fin">
+          <button type="button" class="btn" id="cancelar-dia">Cancelar</button>
+          <button type="button" class="btn" id="guardar-dia">💾 Guardar</button>
+        </div>
+        <button type="button" class="btn verde-btn ancho" id="guardar-comp-dia">✅ Guardar y marcar como completado</button>`;
+      const ta = $('[data-c=desc]', cont);
       const ajustar = () => { ta.style.height = 'auto'; ta.style.height = (ta.scrollHeight + 2) + 'px'; };
       ajustar(); ta.addEventListener('input', ajustar);
-      $$('input, textarea', t).forEach(i => i.addEventListener('input', leer));
-      $$('input[type=checkbox]', t).forEach(i => i.addEventListener('change', leer));
-      $$('[data-prio]', t).forEach(b => b.addEventListener('click', () => {
+      const marcar = () => { sucio = textoPlano(d) !== textoPlano(original); $('.aviso-sucio', cont).hidden = !sucio; };
+      const leer = () => {
+        const prio = $('.segmento .activo', cont);
+        Object.assign(d, {
+          desc: ta.value, cant: $('[data-c=cant]', cont).value, obs: $('[data-c=obs]', cont).value,
+          ind: $('[data-c=ind]', cont).value, poi: $('[data-c=poi]', cont).value, prio: prio ? prio.dataset.prio : '',
+          marca: $('[data-c=marca]', cont).checked
+        });
+        marcar();
+      };
+      $$('input, textarea', cont).forEach(i => i.addEventListener('input', leer));
+      $$('input[type=checkbox]', cont).forEach(i => i.addEventListener('change', leer));
+      $$('[data-prio]', cont).forEach(b => b.addEventListener('click', () => {
         const ya = b.classList.contains('activo');
-        $$('[data-prio]', t).forEach(x => x.classList.remove('activo'));
+        $$('[data-prio]', cont).forEach(x => x.classList.remove('activo'));
         if (!ya) b.classList.add('activo');
         leer();
       }));
-      $$('[data-frase]', t).forEach(b => b.addEventListener('click', () => {
+      $$('[data-frase]', cont).forEach(b => b.addEventListener('click', () => {
         const frase = E().frases[+b.dataset.frase];
         let v = ta.value.trimEnd();
         if (v && !/[.,;:]$/.test(v)) v += ',';
@@ -383,32 +484,32 @@
         ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length);
         ajustar(); leer();
       }));
-      $$('[data-accion]', t).forEach(b => b.addEventListener('click', () => {
+      $$('[data-accion]', cont).forEach(b => b.addEventListener('click', () => {
         const acc = b.dataset.accion;
-        if (acc === 'copiar') {
-          const prev = C.diaAnexo(semana, k - 1);
-          guardarDiaAnexo(semana, k, { ...prev, marca: true, guardado: undefined, auto: undefined });
-        } else if (acc === 'sugerido') {
-          const sem = E().anexo[semana]; if (sem && sem.dias) delete sem.dias[k]; C.guardar();
-        } else if (acc === 'vaciar') {
-          guardarDiaAnexo(semana, k, { desc: '', marca: false, cant: '', prio: '', ind: '', poi: '', obs: '' });
-        }
-        const y = window.scrollY; anexo(semana); window.scrollTo(0, y);
+        if (acc === 'copiar') Object.assign(d, C.diaAnexo(semana, k - 1), { marca: true });
+        else if (acc === 'sugerido') Object.assign(d, C.sugerenciaAnexo(semana, k));
+        else if (acc === 'vaciar') Object.assign(d, { desc: '', marca: false, cant: '', prio: '', ind: '', poi: '', obs: '' });
+        delete d.guardado; delete d.auto;
+        pintar(); marcar();
       }));
-    });
-    $$('[data-llenar]').forEach(b => b.addEventListener('click', () => {
-      const k = +b.dataset.llenar;
-      const p = E().perfil;
-      guardarDiaAnexo(semana, k, { desc: p.textoInicial, marca: true, cant: p.cantidad, prio: p.prioridad, ind: '', poi: '', obs: '' });
-      const y = window.scrollY; anexo(semana); window.scrollTo(0, y);
-    }));
-    $('#ir').addEventListener('change', e => { if (e.target.value) location.hash = `#/anexo/${C.iso(C.lunesDe(C.deIso(e.target.value)))}`; });
-    $('#descargar').addEventListener('click', e => conCarga(e.currentTarget, async () => {
-      const wb = await Excel.libroAnexo([semana]);
-      await Excel.descargar(wb, `Anexo 4 - Semana del ${C.textoSemana(semana).toLowerCase()}.xlsx`);
-    }));
-    $('#imprimir').addEventListener('click', () => Imprimir.anexo([semana]));
-    $('#varias').addEventListener('click', () => variasSemanas(semana));
+      $('#cancelar-dia', cont).addEventListener('click', () => {
+        if (sucio && !confirm('¿Descartar los cambios de este día?')) return;
+        sucio = false; volver(-1);
+      });
+      const guardar = completar => {
+        leer();
+        const cambio = !fila.guardado || textoPlano(d) !== textoPlano(original);
+        guardarDiaAnexo(semana, k, d);
+        const nuevo = completar ? true : (cambio ? false : comp);
+        C.marcarCompleto('anexo', s, nuevo);
+        C.guardar(); sucio = false;
+        aviso(nuevo ? 'Guardado y completado ✔' : 'Guardado ✔ — falta marcarlo como completado');
+        volver(-1);
+      };
+      $('#guardar-dia', cont).addEventListener('click', () => guardar(false));
+      $('#guardar-comp-dia', cont).addEventListener('click', () => guardar(true));
+    };
+    pintar();
   }
 
   function variasSemanas(semana) {
@@ -578,7 +679,13 @@
   }
 
   /* ---------- Rutas ---------- */
+  let hashActual = location.hash;
   function ruta() {
+    if (sucio) {
+      if (!confirm('Tienes cambios sin guardar en el Anexo 4. ¿Salir sin guardar?')) { history.replaceState(null, '', hashActual || '#/'); return; }
+      sucio = false;
+    }
+    hashActual = location.hash;
     const h = location.hash.replace(/^#\/?/, '').split('/');
     window.scrollTo(0, 0);
     if (h[0] === 'asistencia' && /^\d{4}-\d{2}$/.test(h[1] || '')) { const [y, m] = h[1].split('-').map(Number); return asistencia(y, m - 1); }
@@ -587,6 +694,7 @@
     return inicio();
   }
   window.addEventListener('hashchange', ruta);
+  window.addEventListener('beforeunload', e => { if (sucio) { e.preventDefault(); e.returnValue = ''; } });
   ruta();
 
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {

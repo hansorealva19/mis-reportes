@@ -93,7 +93,21 @@
 
   /* ---------- Estado guardado en el teléfono ---------- */
   function estadoVacio() {
-    return { version: 1, perfil: { ...PERFIL_INICIAL }, frases: FRASES_INICIALES.slice(), dias: {}, anexo: {} };
+    return { version: 1, perfil: { ...PERFIL_INICIAL }, frases: FRASES_INICIALES.slice(), dias: {}, anexo: {},
+      completos: { asis: {}, anexo: {} }, completoHasta: COMPLETO_HASTA };
+  }
+  // Todo lo anterior a esta fecha (inclusive) ya se considera completado, salvo que se haya vuelto a editar
+  const COMPLETO_HASTA = '2026-12-13';
+  // ¿El día está completado? tipo: 'asis' | 'anexo'
+  function completo(tipo, s) {
+    const c = estado.completos && estado.completos[tipo];
+    if (c && c[s] !== undefined) return !!c[s];
+    return !!estado.completoHasta && s <= estado.completoHasta;
+  }
+  function marcarCompleto(tipo, s, valor) {
+    if (!estado.completos) estado.completos = { asis: {}, anexo: {} };
+    if (!estado.completos[tipo]) estado.completos[tipo] = {};
+    estado.completos[tipo][s] = !!valor;
   }
   let estado = estadoVacio();
   function cargar() {
@@ -102,6 +116,7 @@
       if (raw) {
         const e = JSON.parse(raw);
         estado = { ...estadoVacio(), ...e, perfil: { ...PERFIL_INICIAL, ...(e.perfil || {}) } };
+        if (!estado.completos) estado.completos = { asis: {}, anexo: {} };
       }
     } catch (err) { console.warn('No se pudo leer los datos guardados', err); }
     return estado;
@@ -230,7 +245,7 @@
     feriado, feriadosDelAnio,
     get estado() { return estado; },
     set estado(e) { estado = e; },
-    estadoVacio, cargar, guardar,
+    estadoVacio, cargar, guardar, completo, marcarCompleto,
     generarObs, diaAsistencia, textoResolucion,
     diaAnexo, sugerenciaAnexo, filasSemana, textoSemana, hayTrabajo, esAusencia
   };

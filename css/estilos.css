@@ -176,3 +176,41 @@ summary { cursor: pointer; color: var(--azul); font-weight: 600; padding: 6px 0;
   .anexo .vb { margin-top: 28.5pt; }
   .anexo .vb td { font-size: 9pt; }
 }
+
+/* Completado / por completar */
+.verde-btn { background: var(--verde); color: #fff; border-color: var(--verde); }
+.btn.ancho { width: 100%; margin-top: 10px; }
+.nota-aviso.chica { font-size: .88rem; padding: 8px 10px; margin: 12px 0 0; }
+.resumen-comp { display: flex; flex-direction: column; gap: 8px; background: #fff7e0; border: 1px solid #f0d78a; border-radius: 12px; padding: 10px 12px; margin: 4px 0 10px; }
+.resumen-comp.todo { background: #e6f5ec; border-color: #9fd3b4; color: #166534; }
+.fila-dia { padding: 0; cursor: default; overflow: hidden; }
+.fila-main { display: flex; align-items: center; gap: 12px; flex: 1; min-width: 0; min-height: 60px; padding: 8px 4px 8px 10px;
+  background: none; border: 0; text-align: left; font: inherit; color: inherit; cursor: pointer; }
+.marca-comp { flex: none; align-self: stretch; width: 74px; border: 0; border-left: 1px solid var(--borde); background: #fff7e0;
+  color: #8a6d00; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; cursor: pointer; font: inherit; }
+.marca-comp span { font-size: 1.3rem; line-height: 1; }
+.marca-comp small { font-size: .7rem; font-weight: 700; }
+.marca-comp.ok { background: #e6f5ec; color: var(--verde); }
+.fila-dia.completo { border-color: #9fd3b4; }
+
+/* Días del Anexo 4 (desplegables) */
+.dia-anexo { background: var(--blanco); border: 1px solid var(--borde); border-radius: var(--radio); margin-bottom: 10px; overflow: hidden; scroll-margin-top: 70px; }
+.dia-anexo.finde { background: #fafbfc; }
+.dia-anexo.completo { border-color: #9fd3b4; }
+.dia-anexo.abierto { border: 2px solid var(--azul); }
+.dia-cab { display: flex; align-items: center; gap: 10px; width: 100%; padding: 12px; background: none; border: 0; text-align: left; font: inherit; color: inherit; cursor: pointer; }
+.dia-cab .num { width: 32px; height: 32px; flex: none; border-radius: 50%; background: var(--azul); color: #fff; display: grid; place-items: center; font-weight: 700; }
+.dia-anexo.completo .dia-cab .num { background: var(--verde); }
+.dia-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.dia-nombre { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.dia-info small { color: var(--suave); font-size: .82rem; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.estado { align-self: flex-start; font-size: .74rem; font-weight: 700; padding: 2px 8px; border-radius: 999px; }
+.estado.ok { background: #d8f1e2; color: #166534; }
+.estado.pend { background: #fff1c7; color: #8a6d00; }
+.flecha { color: var(--suave); font-size: 1.2rem; }
+.dia-rapido { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 0 12px 12px; }
+.dia-cuerpo { padding: 0 12px 14px; border-top: 1px solid var(--borde); padding-top: 12px; }
+.dia-cuerpo textarea { font-size: .95rem; }
+.texto-dia { white-space: normal; background: #f7f9fb; border-radius: 10px; padding: 10px; margin: 0 0 6px; }
+.sugerido-nota { font-size: .82rem; color: #8a6d00; background: #fff4cc; padding: 6px 10px; border-radius: 10px; margin: 0 0 8px; }
+.aviso-sucio { color: #9a4d00; font-weight: 700; font-size: .85rem; margin: 10px 0 0; }
