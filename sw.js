@@ -1,5 +1,5 @@
 /* Permite usar la app sin internet */
-const VERSION = 'registro-fiscal-v8';
+const VERSION = 'registro-fiscal-v9';
 const ARCHIVOS = [
   './', 'index.html', 'manifest.webmanifest', 'css/estilos.css',
   'js/config.js', 'js/logo.js', 'js/respaldo.js', 'js/xlsx.js', 'vendor/jszip.min.js', 'js/core.js', 'js/excel.js', 'js/importar.js', 'js/imprimir.js', 'js/app.js',
@@ -22,7 +22,7 @@ self.addEventListener('fetch', e => {
   // Solo los archivos de la propia app; Google y Drive van siempre directo (no se guardan en el teléfono)
   if (new URL(e.request.url).origin !== self.location.origin) return;
   e.respondWith(
-    fetch(e.request)
+    fetch(e.request, { cache: 'no-cache' }) // siempre pregunta al servidor si hay una versión nueva
       .then(r => { const copia = r.clone(); caches.open(VERSION).then(c => c.put(e.request, copia)); return r; })
       .catch(() => caches.match(e.request, { ignoreSearch: true }))
   );

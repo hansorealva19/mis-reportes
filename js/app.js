@@ -2,6 +2,7 @@
 (function () {
   'use strict';
   const C = window.Core;
+  const VERSION_APP = '9 (14 dic, guardar = por completar)';
   C.cargar();
   const E = () => C.estado;
   const $ = (s, r = document) => r.querySelector(s);
@@ -565,7 +566,7 @@
         <section class="caja"><h2>☁️ Copia automática en Google Drive</h2><div id="drive"></div></section>
         <section class="caja"><h2>🔒 Proteger las copias con clave</h2><div id="cifrado"></div></section>
         <section class="caja"><button class="enlace peligro" id="borrar">Borrar todos los datos de este equipo</button></section>
-        <p class="ayuda centro">Registro fiscal · funciona sin internet una vez instalada</p>
+        <p class="ayuda centro">Mis reportes · versión ${VERSION_APP} · funciona sin internet una vez instalada</p>
       </main>`;
     $$('[data-p]').forEach(i => i.addEventListener('input', () => {
       p[i.dataset.p] = i.type === 'time' ? i.value : i.value; C.guardar();
