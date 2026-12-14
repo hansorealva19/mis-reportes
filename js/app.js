@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   const C = window.Core;
-  const VERSION_APP = '12 (14 dic)';
+  const VERSION_APP = '13 (14 dic)';
   C.cargar();
   const E = () => C.estado;
   const $ = (s, r = document) => r.querySelector(s);
@@ -651,7 +651,7 @@
         }));
         return;
       }
-      caja.innerHTML = `<p>✔ <b>Conectado.</b> ${st.ultima ? `Última copia en Drive: ${fecha(st.ultima)}` : ''}
+      caja.innerHTML = `<p>✔ <b>Conectado</b>${st.email ? ` con <b>${esc(st.email)}</b>` : ''}. ${st.ultima ? `Última copia en Drive: ${fecha(st.ultima)}` : ''}
           ${st.pendiente ? '<br><span class="peligro">Hay cambios sin subir.</span>' : ''} ${st.error ? `<br><span class="peligro">${esc(st.error)}</span>` : ''}</p>
         <p class="ayuda">El archivo se llama "Mis reportes - copia de seguridad.json" y está en tu Google Drive.</p>
         <div class="mini-botones"><button class="btn chico" id="drive-subir">☁️ Subir ahora</button>

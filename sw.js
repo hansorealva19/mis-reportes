@@ -1,5 +1,5 @@
 /* Permite usar la app sin internet */
-const VERSION = 'registro-fiscal-v12';
+const VERSION = 'registro-fiscal-v13';
 const ARCHIVOS = [
   './', 'index.html', 'manifest.webmanifest', 'css/estilos.css',
   'js/config.js', 'js/logo.js', 'js/respaldo.js', 'js/xlsx.js', 'vendor/jszip.min.js', 'js/core.js', 'js/excel.js', 'js/importar.js', 'js/imprimir.js', 'js/app.js',

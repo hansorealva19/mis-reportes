@@ -128,9 +128,12 @@
   async function pedirToken(silencioso) {
     await cargarGIS();
     return new Promise((ok, mal) => {
+      const correo = estadoDrive().email;
       clienteToken = google.accounts.oauth2.initTokenClient({
         client_id: CLIENT_ID(),
         scope: 'https://www.googleapis.com/auth/drive.file',
+        prompt: '',
+        ...(correo ? { login_hint: correo } : {}), // con el correo recordado, Google no pide escoger cuenta
         callback: r => {
           if (r.error) return mal(new Error(r.error_description || r.error));
           token = r.access_token; tokenVence = Date.now() + (Number(r.expires_in || 3600) - 60) * 1000;
@@ -138,7 +141,7 @@
         },
         error_callback: e => mal(new Error(e && e.type === 'popup_closed' ? 'Se cerró la ventana de Google.' : 'Google no respondió.'))
       });
-      clienteToken.requestAccessToken({ prompt: silencioso ? '' : 'consent' });
+      clienteToken.requestAccessToken({ prompt: silencioso && correo ? '' : 'select_account' });
     });
   }
   const tokenValido = () => token && Date.now() < tokenVence;
@@ -148,6 +151,17 @@
     if (r.status === 401) { token = null; throw new Error('sesion'); }
     if (!r.ok) throw new Error(`Google Drive respondió ${r.status}`);
     return r;
+  }
+
+  // Correo de la cuenta conectada (se guarda para no pedir escoger cuenta la próxima vez)
+  async function recordarCorreo() {
+    if (estadoDrive().email) return;
+    try {
+      const r = await api('https://www.googleapis.com/drive/v3/about?fields=user(emailAddress)');
+      const j = await r.json();
+      const email = j.user && j.user.emailAddress;
+      if (email) guardarEstadoDrive({ ...estadoDrive(), email });
+    } catch (e) { /* no es indispensable */ }
   }
 
   async function buscarArchivo() {
@@ -193,6 +207,7 @@
   // Desde un botón: renueva el permiso si hace falta y sube
   async function sincronizarAhora() {
     if (!tokenValido()) await pedirToken(true);
+    await recordarCorreo();
     subiendo = true;
     try { await subir(); } finally { subiendo = false; notificar(); }
   }
@@ -200,7 +215,8 @@
   async function conectarDrive() {
     if (!driveConfigurado()) throw new Error('El respaldo en Google Drive todavía no está configurado.');
     await pedirToken(false);
-    guardarEstadoDrive({ ...estadoDrive(), activo: true, error: '' });
+    guardarEstadoDrive({ ...estadoDrive(), activo: true, error: '', email: '' });
+    await recordarCorreo();
     const existente = await buscarArchivo();
     if (existente) guardarEstadoDrive({ ...estadoDrive(), archivoId: existente.id });
     notificar();
