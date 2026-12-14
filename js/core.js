@@ -102,6 +102,8 @@
   function completo(tipo, s) {
     const c = estado.completos && estado.completos[tipo];
     if (c && c[s] !== undefined) return !!c[s];
+    // Asistencia: sábados y domingos se dan por completados (salvo que se editen después)
+    if (tipo === 'asis') { const g = deIso(s).getDay(); if (g === 0 || g === 6) return true; }
     return !!estado.completoHasta && s <= estado.completoHasta;
   }
   function marcarCompleto(tipo, s, valor) {
