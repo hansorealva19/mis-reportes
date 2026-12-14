@@ -107,7 +107,11 @@
     return estado;
   }
   function guardar() {
-    try { localStorage.setItem(CLAVE, JSON.stringify(estado)); return true; }
+    try {
+      localStorage.setItem(CLAVE, JSON.stringify(estado));
+      if (window.Respaldo) window.Respaldo.alCambiar();
+      return true;
+    }
     catch (err) { console.error(err); return false; }
   }
 

@@ -36,6 +36,24 @@
     try { await fn(); } catch (e) { console.error(e); alert('Ocurrió un problema: ' + e.message); }
     finally { boton.disabled = false; boton.innerHTML = txt; }
   }
+  function pedirClave(reintento) {
+    return new Promise(res => {
+      let listo = false;
+      const cerrarHoja = hoja(`<h2>🔒 Copia protegida con clave</h2>
+        <p class="ayuda">${reintento ? '<b class="peligro">Esa clave no es correcta.</b> ' : ''}Escribe la clave con la que se guardó esta copia.</p>
+        <input type="password" id="clave-copia" autocomplete="current-password">
+        <div class="botones-fin"><button class="btn" data-cerrar>Cancelar</button><button class="btn primario" id="clave-ok">Abrir copia</button></div>`,
+      (panel, cerrar) => {
+        const fin = v => { if (listo) return; listo = true; cerrar(); res(v); };
+        $('#clave-ok', panel).addEventListener('click', () => fin($('#clave-copia', panel).value));
+        $('#clave-copia', panel).addEventListener('keydown', e => { if (e.key === 'Enter') fin(e.target.value); });
+        $$('[data-cerrar]', panel).forEach(b => b.addEventListener('click', () => fin('')));
+        panel.parentElement.addEventListener('click', e => { if (e.target === panel.parentElement) fin(''); });
+        setTimeout(() => $('#clave-copia', panel).focus(), 100);
+      });
+      void cerrarHoja;
+    });
+  }
   const perfilIncompleto = () => !E().perfil.nombreAsistencia && !E().perfil.nombreAnexo;
 
   /* ---------- Inicio ---------- */
@@ -46,6 +64,10 @@
       <header class="barra inicio"><h1>Mis reportes</h1><a class="engranaje" href="#/ajustes" aria-label="Ajustes">⚙</a></header>
       <main class="contenido">
         ${perfilIncompleto() ? `<div class="nota-aviso">👋 Antes de empezar, entra a <a href="#/ajustes">Ajustes</a> y escribe tus datos (nombre, cargo, dependencia) o importa tus Excel anteriores.</div>` : ''}
+        ${Respaldo.necesitaRecordatorio() ? `<div class="nota-aviso">💾 ${Respaldo.ultimaCopia() ? 'Hace más de una semana que no guardas' : 'Todavía no guardas'} una copia de seguridad. Si pierdes o cambias de celular, la copia te permite recuperar todo.
+          <button class="btn primario chico" id="copia-rapida" style="margin-top:8px;width:100%">📤 Enviar copia ahora</button></div>` : ''}
+        ${Respaldo.driveActivo() && Respaldo.estadoDrive().pendiente ? `<div class="nota-aviso">☁️ Hay cambios que aún no se subieron a Google Drive.
+          <button class="btn chico" id="subir-drive" style="margin-top:8px;width:100%">Subir ahora</button></div>` : ''}
         <p class="pregunta">¿Qué quieres llenar?</p>
         <a class="opcion grande azul" href="#/asistencia/${h.getFullYear()}-${C.pad(h.getMonth() + 1)}">
           <span class="ico">🗓️</span><span><b>Reporte de asistencia</b><small>Un mes: horarios, turnos, vacaciones, licencias y feriados</small></span></a>
@@ -53,6 +75,13 @@
           <span class="ico">📝</span><span><b>Anexo 4</b><small>Una semana: las tareas que hiciste cada día</small></span></a>
         <a class="opcion chica" href="#/ajustes"><span class="ico">⚙️</span><span><b>Ajustes y copia de seguridad</b><small>Tus datos, frases frecuentes, importar Excel</small></span></a>
       </main>`;
+    const cr = $('#copia-rapida');
+    if (cr) cr.addEventListener('click', e => conCarga(e.currentTarget, async () => {
+      const r = await Respaldo.compartirCopia();
+      if (r !== 'cancelada') { aviso(r === 'descargada' ? 'Copia descargada ✔' : 'Copia enviada ✔'); inicio(); }
+    }));
+    const sd = $('#subir-drive');
+    if (sd) sd.addEventListener('click', e => conCarga(e.currentTarget, async () => { await Respaldo.sincronizarAhora(); aviso('Copia subida a Google Drive ✔'); inicio(); }));
   }
 
   /* ---------- Asistencia ---------- */
@@ -429,11 +458,15 @@
           <label class="campo">Texto con el que empieza cada día<textarea data-p="textoInicial" rows="3">${esc(p.textoInicial)}</textarea></label>
           <div class="fila-campos">${campo('cantidad', 'Cantidad por defecto')}${campo('prioridad', 'Prioridad por defecto')}</div>
           <label class="campo">Frases frecuentes (una por línea; aparecen como botones)<textarea id="frases" rows="8">${esc(E().frases.join('\n'))}</textarea></label></section>
-        <section class="caja"><h2>💾 Copia de seguridad</h2>
-          <p class="ayuda">Tus datos se guardan solo en este equipo. Descarga una copia de vez en cuando, o para pasar tus datos a otro celular o computadora.</p>
-          <button class="btn" id="respaldo">⬇️ Descargar copia</button>
-          <label class="btn archivo">⬆️ Restaurar copia<input type="file" id="restaurar" accept=".json"></label>
-          <button class="enlace peligro" id="borrar">Borrar todos los datos</button></section>
+        <section class="caja"><h2>💾 Copias de seguridad</h2>
+          <p class="ayuda">Tus datos se guardan en este equipo. Guarda una copia para no perderlos si cambias o pierdes el celular.
+            <br><b id="ultima-copia"></b></p>
+          <button class="btn primario" id="compartir" style="width:100%;margin-bottom:8px">📤 Enviar copia (correo, WhatsApp…)</button>
+          <button class="btn" id="respaldo" style="width:100%;margin-bottom:8px">⬇️ Descargar copia</button>
+          <label class="btn archivo">⬆️ Recuperar desde un archivo de copia<input type="file" id="restaurar" accept=".json,application/json"></label></section>
+        <section class="caja"><h2>☁️ Copia automática en Google Drive</h2><div id="drive"></div></section>
+        <section class="caja"><h2>🔒 Proteger las copias con clave</h2><div id="cifrado"></div></section>
+        <section class="caja"><button class="enlace peligro" id="borrar">Borrar todos los datos de este equipo</button></section>
         <p class="ayuda centro">Registro fiscal · funciona sin internet una vez instalada</p>
       </main>`;
     $$('[data-p]').forEach(i => i.addEventListener('input', () => {
@@ -456,21 +489,88 @@
       out.innerHTML = msg; e.target.value = '';
       $$('[data-p]').forEach(i => { i.value = E().perfil[i.dataset.p] || ''; });
     });
-    $('#respaldo').addEventListener('click', () => {
-      const blob = new Blob([JSON.stringify(E(), null, 1)], { type: 'application/json' });
-      const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
-      a.download = `copia-registro-fiscal-${C.iso(C.hoy())}.json`; a.click();
-    });
+    const fecha = t => new Date(t).toLocaleString('es-PE', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
+    const pintarUltima = () => { const u = Respaldo.ultimaCopia(); $('#ultima-copia').textContent = u ? `Última copia: ${fecha(u)}` : 'Todavía no hay ninguna copia.'; };
+    pintarUltima();
+    $('#compartir').addEventListener('click', e => conCarga(e.currentTarget, async () => {
+      const r = await Respaldo.compartirCopia();
+      if (r !== 'cancelada') aviso(r === 'descargada' ? 'Copia descargada ✔' : 'Copia enviada ✔');
+      pintarUltima();
+    }));
+    $('#respaldo').addEventListener('click', async () => { await Respaldo.descargarCopia(); aviso('Copia descargada ✔'); pintarUltima(); });
+    const restaurarTexto = async texto => {
+      const estado = await Respaldo.leerCopia(texto, pedirClave);
+      if (!confirm('Esto reemplaza los datos de este equipo por los de la copia. ¿Continuar?')) return;
+      Respaldo.aplicarEstado(estado); aviso('Datos recuperados ✔'); ajustes();
+    };
     $('#restaurar').addEventListener('change', async e => {
-      const f = e.target.files[0]; if (!f) return;
-      try {
-        const datos = JSON.parse(await f.text());
-        if (!datos.dias || !datos.anexo) throw new Error('archivo no válido');
-        if (!confirm('Esto reemplaza los datos actuales por los de la copia. ¿Continuar?')) return;
-        C.estado = { ...C.estadoVacio(), ...datos, perfil: { ...C.PERFIL_INICIAL, ...datos.perfil } };
-        C.guardar(); aviso('Copia restaurada ✔'); ajustes();
-      } catch (err) { alert('No se pudo restaurar: ' + err.message); }
+      const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+      try { await restaurarTexto(await f.text()); } catch (err) { alert('No se pudo recuperar: ' + err.message); }
     });
+
+    // Google Drive
+    const pintarDrive = () => {
+      const caja = $('#drive'); if (!caja) return;
+      if (!Respaldo.driveConfigurado()) {
+        caja.innerHTML = '<p class="ayuda">Todavía no está disponible: falta activarlo en la configuración de la app. Mientras tanto usa "Enviar copia".</p>';
+        return;
+      }
+      const st = Respaldo.estadoDrive();
+      if (!st.activo) {
+        caja.innerHTML = `<p class="ayuda">Entra una vez con tu cuenta de Google y la app guardará sola una copia en tu Google Drive cada vez que cambies algo.
+          Si cambias de celular, entras con la misma cuenta y recuperas todo.</p>
+          <button class="btn primario" id="drive-conectar" style="width:100%">Conectar con mi cuenta de Google</button>`;
+        $('#drive-conectar').addEventListener('click', e => conCarga(e.currentTarget, async () => {
+          const existente = await Respaldo.conectarDrive();
+          const vacio = !Object.keys(E().dias).length && !Object.keys(E().anexo).length;
+          if (existente && vacio && confirm('Encontré una copia tuya en Google Drive. ¿Quieres recuperarla en este equipo?')) {
+            await restaurarTexto(await Respaldo.textoDesdeDrive());
+          } else {
+            await Respaldo.sincronizarAhora();
+            aviso('Conectado a Google Drive ✔');
+          }
+          pintarDrive(); pintarUltima();
+        }));
+        return;
+      }
+      caja.innerHTML = `<p>✔ <b>Conectado.</b> ${st.ultima ? `Última copia en Drive: ${fecha(st.ultima)}` : ''}
+          ${st.pendiente ? '<br><span class="peligro">Hay cambios sin subir.</span>' : ''} ${st.error ? `<br><span class="peligro">${esc(st.error)}</span>` : ''}</p>
+        <p class="ayuda">El archivo se llama "Mis reportes - copia de seguridad.json" y está en tu Google Drive.</p>
+        <div class="mini-botones"><button class="btn chico" id="drive-subir">☁️ Subir ahora</button>
+          <button class="btn chico" id="drive-recuperar">⬇️ Recuperar desde Drive</button>
+          <button class="btn chico" id="drive-salir">Desconectar</button></div>`;
+      $('#drive-subir').addEventListener('click', e => conCarga(e.currentTarget, async () => { await Respaldo.sincronizarAhora(); aviso('Copia subida ✔'); pintarDrive(); pintarUltima(); }));
+      $('#drive-recuperar').addEventListener('click', e => conCarga(e.currentTarget, async () => { await restaurarTexto(await Respaldo.textoDesdeDrive()); }));
+      $('#drive-salir').addEventListener('click', () => { if (confirm('¿Dejar de guardar copias en Google Drive? La copia que ya está en tu Drive no se borra.')) { Respaldo.desconectarDrive(); pintarDrive(); } });
+    };
+    pintarDrive();
+    Respaldo.alActualizar(() => { if (location.hash.startsWith('#/ajustes')) pintarDrive(); });
+
+    // Cifrado
+    const pintarCifrado = () => {
+      const caja = $('#cifrado');
+      if (!Respaldo.clave()) {
+        caja.innerHTML = `<p class="ayuda">Opcional. Las copias (las que envías y las de Google Drive) se guardan cifradas: sin la clave nadie puede leerlas.
+          <br><b class="peligro">Importante: si olvidas la clave, esas copias no se pueden abrir. Anótala en un lugar seguro.</b></p>
+          <label class="campo">Clave<input type="password" id="clave1" autocomplete="new-password"></label>
+          <label class="campo">Repite la clave<input type="password" id="clave2" autocomplete="new-password"></label>
+          <button class="btn" id="clave-activar" style="width:100%;margin-top:8px">🔒 Activar clave</button>`;
+        $('#clave-activar').addEventListener('click', () => {
+          const a = $('#clave1').value, b = $('#clave2').value;
+          if (a.length < 6) { alert('Usa una clave de al menos 6 caracteres.'); return; }
+          if (a !== b) { alert('Las dos claves no coinciden.'); return; }
+          Respaldo.ponerClave(a); Respaldo.alCambiar(); aviso('Clave activada 🔒'); pintarCifrado();
+        });
+      } else {
+        caja.innerHTML = `<p>🔒 <b>Activado.</b> Las copias nuevas se guardan cifradas. Para recuperarlas en otro equipo te pedirá esta clave.</p>
+          <div class="mini-botones"><button class="btn chico" id="clave-quitar">Quitar la clave</button></div>`;
+        $('#clave-quitar').addEventListener('click', () => {
+          if (!confirm('Las próximas copias ya no estarán cifradas. ¿Continuar?')) return;
+          Respaldo.ponerClave(''); Respaldo.alCambiar(); pintarCifrado();
+        });
+      }
+    };
+    pintarCifrado();
     $('#borrar').addEventListener('click', () => {
       if (!confirm('¿Seguro? Se borrarán todos los días y semanas guardados en este equipo.')) return;
       C.estado = C.estadoVacio(); C.guardar(); aviso('Datos borrados'); ajustes();

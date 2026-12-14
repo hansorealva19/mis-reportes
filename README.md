@@ -14,7 +14,11 @@ Al final descarga los mismos Excel de siempre (mismo diseño, listos para imprim
 3. **Anexo 4**: elegir la semana. Cada tarjeta es un día (1 = lunes … 5 = viernes; 6 y 7 solo si hubo turno). La app sugiere el texto inicial y toma las vacaciones, licencias, feriados y turnos del reporte de asistencia. Los botones con **+** agregan frases frecuentes.
 4. Tocar **Descargar Excel** o **Imprimir / PDF**.
 
-Todo se guarda automáticamente **en el mismo equipo** (no se envía a ningún servidor). Para pasar los datos a otro equipo se usa *Ajustes → Copia de seguridad*.
+Todo se guarda automáticamente **en el mismo equipo** (no se envía a ningún servidor). Para no perderlos, en *Ajustes → Copias de seguridad*:
+
+- **Enviar copia**: con un toque se manda el archivo de copia por correo, WhatsApp, etc. Si pasa una semana sin copia, la pantalla de inicio lo recuerda.
+- **Copia automática en Google Drive**: se activa una sola vez (ver [GUIA-GOOGLE-DRIVE.md](GUIA-GOOGLE-DRIVE.md)).
+- **Clave** (opcional): las copias se guardan cifradas (AES-GCM). Si se olvida la clave, esas copias no se pueden abrir.
 
 ## Instalar en el celular
 
