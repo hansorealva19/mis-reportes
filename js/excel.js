@@ -59,7 +59,7 @@
       poner(ws, `D${i + 1}:H${i + 1}`, t, { size: 12, bold: true, borde: false });
       ws.getRow(i + 1).height = 20.1;
     });
-    if (logoId != null) ws.addImage(logoId, { tl: { col: 0, row: 0 }, br: { col: 3.04, row: 2.99 }, editAs: 'oneCell' }); // ~250 × 80 px, como el original
+    if (logoId != null) ws.addImage(logoId, { col: 0, row: 0, width: 250, height: 80 }); // igual que el formato original
 
     poner(ws, 'A5:H5', 'REPORTE DE ASISTENCIA', { size: 12, bold: true, fill: true });
     ws.getRow(5).height = 20.1;
@@ -178,8 +178,7 @@
   }
 
   async function libroAsistencia(meses) { // meses: [[y,m],...]
-    const wb = new ExcelJS.Workbook();
-    wb.creator = 'Registro fiscal';
+    const wb = new XLSXLite.Libro();
     const logo = await cargarLogo();
     const logoId = wb.addImage({ base64: logo, extension: 'png' });
     const usados = new Set();
@@ -188,8 +187,7 @@
   }
 
   async function libroAnexo(semanas) { // semanas: ['2026-11-09', ...]
-    const wb = new ExcelJS.Workbook();
-    wb.creator = 'Registro fiscal';
+    const wb = new XLSXLite.Libro();
     const usados = new Set();
     semanas.forEach(s => {
       const d = C.deIso(s);
@@ -199,7 +197,7 @@
   }
 
   async function descargar(wb, nombreArchivo) {
-    const buf = await wb.xlsx.writeBuffer();
+    const buf = await wb.writeBuffer();
     const blob = new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -208,5 +206,5 @@
     setTimeout(() => URL.revokeObjectURL(url), 30000);
   }
 
-  window.Excel = { libroAsistencia, libroAnexo, descargar };
+  window.Excel = { libroAsistencia, libroAnexo, descargar, hojaAsistencia, hojaAnexo, cargarLogo };
 })();

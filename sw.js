@@ -1,8 +1,8 @@
 /* Permite usar la app sin internet */
-const VERSION = 'registro-fiscal-v2';
+const VERSION = 'registro-fiscal-v3';
 const ARCHIVOS = [
   './', 'index.html', 'manifest.webmanifest', 'css/estilos.css',
-  'js/logo.js', 'js/core.js', 'js/excel.js', 'js/importar.js', 'js/imprimir.js', 'js/app.js',
+  'js/logo.js', 'js/xlsx.js', 'vendor/jszip.min.js', 'js/core.js', 'js/excel.js', 'js/importar.js', 'js/imprimir.js', 'js/app.js',
   'vendor/exceljs.min.js', 'img/logo.png', 'img/icon-192.png', 'img/icon-512.png'
 ];
 
