@@ -220,5 +220,8 @@ summary { cursor: pointer; color: var(--azul); font-weight: 600; padding: 6px 0;
 .casilla { min-height: 48px; border: 2px solid var(--borde); border-radius: 12px; background: #fff; font: inherit; font-weight: 600; font-size: .92rem; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 6px; }
 .casilla span { font-size: 1.25rem; }
 .casilla.activo { border-color: var(--azul); background: var(--azul-claro); color: var(--azul); }
-.obs-mod { margin: 4px 0 0; font-weight: 700; color: var(--azul); font-size: .9rem; }
+.obs-caja { border: 1px solid #b9c1cc; border-radius: 10px; background: #fff; overflow: hidden; }
+.obs-caja:focus-within { outline: 3px solid #b9cdf0; border-color: var(--azul); }
+.obs-caja textarea, .obs-caja input { border: 0; border-radius: 0; outline: none !important; }
+.obs-mod { margin: 0; padding: 2px 12px 10px; font-size: 1rem; font-weight: 400; color: var(--texto); }
 .obs-mod:empty { display: none; }

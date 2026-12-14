@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   const C = window.Core;
-  const VERSION_APP = '11 (14 dic, remoto/presencial)';
+  const VERSION_APP = '12 (14 dic)';
   C.cargar();
   const E = () => C.estado;
   const $ = (s, r = document) => r.querySelector(s);
@@ -172,8 +172,8 @@
       <div class="tipos">${botones}</div>
       <div id="campos"></div>
       <p class="paso">Así saldrá en observaciones</p>
-      <textarea id="obs" rows="3" placeholder="(vacío)"></textarea>
-      <p class="obs-mod" id="obs-mod"></p>
+      <div class="obs-caja"><textarea id="obs" rows="2" placeholder="(vacío)"></textarea>
+        <p class="obs-mod" id="obs-mod"></p></div>
       <button type="button" class="enlace" id="regenerar">↺ Volver al texto automático</button>
       ${C.completo('asis', s) ? '<p class="nota-aviso chica">✔ Este día está <b>completado</b>. Si tocas "Guardar", volverá a <b>por completar</b>.</p>' : ''}
       <div class="botones-fin">
@@ -208,7 +208,7 @@
         if (!obsEditada) obs.value = C.generarObs(s, d);
         verMod();
       };
-      const verMod = () => { const v = $('#obs-mod', panel); if (v) v.textContent = conTrabajo(d.tipo) && mod ? '+ ' + C.TEXTO_MODALIDAD[mod] : ''; };
+      const verMod = () => { const v = $('#obs-mod', panel); if (v) v.textContent = conTrabajo(d.tipo) && mod ? C.TEXTO_MODALIDAD[mod] : ''; };
       const contar = () => {
         const c = $('#cuantos', panel);
         if (!c) return;
@@ -451,9 +451,9 @@
           <label class="campo corto">Cantidad<input data-c="cant" inputmode="numeric" value="${esc(d.cant)}"></label>
           <div class="campo">Prioridad<div class="segmento">${['A', 'B', 'C'].map(x => `<button type="button" data-prio="${x}" class="${d.prio === x ? 'activo' : ''}">${x}</button>`).join('')}</div></div>
         </div>
-        <label class="campo">Observaciones<input data-c="obs" value="${esc(d.obs)}" placeholder="Ej.: Caso Ventosilla: 3 h."></label>
-        ${conTrab ? `<div class="campo">Opcional: ¿remoto o presencial?${casillasMod(mod)}</div>
-          ${mod ? `<small class="ayuda">En observaciones saldrá también: <b>${C.TEXTO_MODALIDAD[mod]}</b></small>` : ''}` : ''}
+        ${conTrab ? `<div class="campo">Opcional: ¿remoto o presencial?${casillasMod(mod)}</div>` : ''}
+        <label class="campo">Observaciones (así saldrán)<div class="obs-caja"><input data-c="obs" value="${esc(d.obs)}" placeholder="Ej.: Caso Ventosilla: 3 h.">
+          ${conTrab && mod ? `<p class="obs-mod">${C.TEXTO_MODALIDAD[mod]}</p>` : ''}</div></label>
         <details><summary>Más opciones</summary>
           <label class="check"><input type="checkbox" data-c="marca" ${d.marca ? 'checked' : ''}> Poner la X en ${C.DIAS_CORTO[k]}</label>
           <div class="fila-campos"><label class="campo">Indicador<input data-c="ind" value="${esc(d.ind)}"></label>
