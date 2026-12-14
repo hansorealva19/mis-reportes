@@ -250,3 +250,6 @@ summary { cursor: pointer; color: var(--azul); font-weight: 600; padding: 6px 0;
 .res-texto mark { background: #ffe27a; padding: 0 2px; border-radius: 3px; }
 #letra button.activo, .segmento button.activo { background: var(--azul); color: #fff; }
 .segmento.tres { grid-template-columns: repeat(3, 1fr); }
+.acciones .cierre { grid-column: 1 / -1; background: #fff7e0; border-color: #f0d78a; }
+.lista-pend { display: flex; flex-wrap: wrap; gap: 6px; list-style: none; padding: 0; margin: 4px 0 8px; }
+.lista-pend a { display: inline-block; background: #fff; border: 1px solid #f0d78a; border-radius: 999px; padding: 4px 10px; color: var(--texto); text-decoration: none; font-size: .85rem; }

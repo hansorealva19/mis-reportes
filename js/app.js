@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   const C = window.Core;
-  const VERSION_APP = '14 (14 dic)';
+  const VERSION_APP = '15 (14 dic)';
   C.cargar();
   const E = () => C.estado;
   const $ = (s, r = document) => r.querySelector(s);
@@ -178,6 +178,7 @@
           <button class="btn" id="imprimir">🖨️ Imprimir / PDF</button>
           <button class="btn" id="rango">🌴 Vacaciones o licencia de varios días</button>
           <button class="btn" id="varios">📚 Descargar varios meses</button>
+          <button class="btn cierre" id="cierre">📦 Cerrar el mes: asistencia + Anexo 4 en un solo libro</button>
         </div>
         <div class="resumen-comp ${hechos === n ? 'todo' : ''}"><b>✔ ${hechos} de ${n} días completados</b>
           ${resumenMes(y, m)}
@@ -208,6 +209,47 @@
     $('#imprimir').addEventListener('click', () => { if (confirmarPendientes(pendMeses([[y, m]]), [])) Imprimir.asistencia([[y, m]]); });
     $('#rango').addEventListener('click', () => rangoAusencia(y, m, volver));
     $('#varios').addEventListener('click', () => variosMeses(y, m));
+    $('#cierre').addEventListener('click', () => cierreMes(y, m));
+  }
+
+  // Semanas (lunes) que tienen al menos un día de lunes a viernes dentro del mes
+  function semanasDelMes(y, m) {
+    const out = [];
+    let d = C.lunesDe(new Date(y, m, 1));
+    while (d <= new Date(y, m, C.diasDelMes(y, m))) {
+      for (let k = 0; k < 5; k++) { const x = C.sumarDias(d, k); if (x.getMonth() === m && x.getFullYear() === y) { out.push(C.iso(d)); break; } }
+      d = C.sumarDias(d, 7);
+    }
+    return out;
+  }
+
+  function cierreMes(y, m) {
+    const semanas = semanasDelMes(y, m);
+    const pa = pendMeses([[y, m]]), pn = pendSemanas(semanas);
+    const nombre = `Cierre ${C.nombreMes(m)} ${y} - Asistencia y Anexo 4.xlsx`;
+    const lista = (l, ruta) => l.length ? `<ul class="lista-pend">${l.map(s => `<li><a href="${ruta(s)}" data-ir>${fechaCorta(s)}</a></li>`).join('')}</ul>` : '';
+    hoja(`<h2>📦 Cerrar ${C.nombreMes(m).toLowerCase()} ${y}</h2>
+      <p class="ayuda">Se crea <b>un solo libro de Excel</b> con el reporte de asistencia del mes y el Anexo 4 de ${semanas.length} semanas
+        (${semanas.map(s => C.textoSemana(s).toLowerCase()).join('; ')}).</p>
+      ${pa.length || pn.length ? `<div class="nota-aviso chica">⚠️ <b>Hay días por completar</b>
+          ${pa.length ? `<p><b>Asistencia (${pa.length}):</b></p>${lista(pa, s => `#/asistencia/${s.slice(0, 7)}`)}` : ''}
+          ${pn.length ? `<p><b>Anexo 4 (${pn.length}):</b></p>${lista(pn, s => `#/anexo/${C.iso(C.lunesDe(C.deIso(s)))}/${(C.deIso(s).getDay() + 6) % 7}`)}` : ''}
+          <p>Toca un día para ir a completarlo, o genera igual: los días sin tocar salen con lo automático.</p></div>`
+        : '<div class="pendientes ok">✔ Todos los días del mes están completados.</div>'}
+      <button class="btn primario ancho" id="c-descargar">⬇️ Descargar libro</button>
+      <button class="btn ancho" id="c-enviar">📤 Enviar por WhatsApp o correo</button>
+      <button class="btn ancho" id="c-imprimir">🖨️ Imprimir todo</button>
+      <button class="btn ancho" data-cerrar>Cancelar</button>`,
+    (panel, cerrar) => {
+      $$('[data-ir]', panel).forEach(a => a.addEventListener('click', () => cerrar()));
+      $('#c-descargar', panel).addEventListener('click', e => conCarga(e.currentTarget, async () => {
+        await Excel.descargar(await Excel.libroCierre(y, m, semanas), nombre); cerrar();
+      }));
+      $('#c-enviar', panel).addEventListener('click', e => conCarga(e.currentTarget, async () => {
+        await enviarExcel(await Excel.libroCierre(y, m, semanas), nombre); cerrar();
+      }));
+      $('#c-imprimir', panel).addEventListener('click', () => { cerrar(); Imprimir.cierre(y, m, semanas); });
+    });
   }
 
   function editarDia(s, alGuardar) {

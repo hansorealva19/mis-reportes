@@ -206,6 +206,19 @@
     setTimeout(() => URL.revokeObjectURL(url), 30000);
   }
 
+  // Cierre de mes: un solo libro con la asistencia del mes y el Anexo 4 de cada semana del mes
+  async function libroCierre(y, m, semanas) {
+    const wb = new XLSXLite.Libro();
+    const logoId = wb.addImage({ base64: await cargarLogo(), extension: 'png' });
+    const usados = new Set();
+    hojaAsistencia(wb, y, m, logoId, nombreUnico(usados, `Asistencia ${C.MESES3[m]} ${y}`));
+    semanas.forEach(s => {
+      const d = C.deIso(s);
+      hojaAnexo(wb, s, nombreUnico(usados, `Anexo ${C.pad(d.getDate())} ${C.MESES3[d.getMonth()]}`));
+    });
+    return wb;
+  }
+
   // Enviar el Excel por WhatsApp, correo, etc. (menú de compartir del celular). Si no se puede, se descarga.
   async function compartir(wb, nombreArchivo) {
     const buf = await wb.writeBuffer();
@@ -222,5 +235,5 @@
     return 'descargado';
   }
 
-  window.Excel = { libroAsistencia, libroAnexo, descargar, compartir, hojaAsistencia, hojaAnexo, cargarLogo };
+  window.Excel = { libroAsistencia, libroAnexo, libroCierre, descargar, compartir, hojaAsistencia, hojaAnexo, cargarLogo };
 })();

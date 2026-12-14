@@ -87,7 +87,22 @@
       .then(() => setTimeout(() => window.print(), 150));
   }
 
+  // Hojas verticales (asistencia) y horizontales (Anexo 4) en una sola impresión
+  function mostrarMixto(html) {
+    let estilo = document.getElementById('estilo-pagina');
+    if (!estilo) { estilo = document.createElement('style'); estilo.id = 'estilo-pagina'; document.head.appendChild(estilo); }
+    estilo.textContent = `@page vertical { size: A4 portrait; margin: 12.7mm; }
+      @page horizontal { size: A4 landscape; margin: 12.7mm 10.2mm; }
+      @media print { .hoja.vertical { page: vertical; } .hoja.horizontal { page: horizontal; } }`;
+    const zona = document.getElementById('zona-impresion');
+    zona.innerHTML = html;
+    const imgs = [...zona.querySelectorAll('img')];
+    Promise.all(imgs.map(i => i.complete ? 1 : new Promise(r => { i.onload = i.onerror = r; })))
+      .then(() => setTimeout(() => window.print(), 150));
+  }
+
   window.Imprimir = {
+    cierre: (y, m, semanas) => mostrarMixto(hojaAsistencia(y, m) + semanas.map(hojaAnexo).join('')),
     asistencia: meses => mostrar(meses.map(([y, m]) => hojaAsistencia(y, m)).join(''), 'portrait'),
     anexo: semanas => mostrar(semanas.map(hojaAnexo).join(''), 'landscape')
   };
