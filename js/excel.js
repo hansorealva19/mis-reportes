@@ -82,7 +82,7 @@
       const s = C.iso(fecha);
       const dia = C.diaAsistencia(s);
       const conHoras = C.TIPOS[dia.tipo] ? C.TIPOS[dia.tipo].horas : true;
-      const obs = dia.obs || '';
+      const obs = C.obsAsistencia(s);
       poner(ws, `A${r}`, d, { size: 10 });
       poner(ws, `B${r}`, C.DIAS[fecha.getDay()], { size: 10 });
       poner(ws, `C${r}`, fechaExcel(fecha), { size: 10, numFmt: 'dd/mm/yyyy' });
@@ -104,7 +104,7 @@
   /* ---------------- Anexo 4 (una hoja por semana) ---------------- */
   function hojaAnexo(wb, semana, nombreHoja) {
     const p = C.estado.perfil;
-    const filas = C.filasSemana(semana);
+    const filas = C.filasSemanaFinal(semana);
     const ws = wb.addWorksheet(nombreHoja, {
       pageSetup: {
         paperSize: 9, orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 1,

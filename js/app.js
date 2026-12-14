@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   const C = window.Core;
-  const VERSION_APP = '10 (14 dic)';
+  const VERSION_APP = '11 (14 dic, remoto/presencial)';
   C.cargar();
   const E = () => C.estado;
   const $ = (s, r = document) => r.querySelector(s);
@@ -37,6 +37,9 @@
     try { await fn(); } catch (e) { console.error(e); alert('Ocurrió un problema: ' + e.message); }
     finally { boton.disabled = false; boton.innerHTML = txt; }
   }
+  // Casillas "Trabajo remoto" / "Trabajo presencial": se marca una o ninguna
+  const casillasMod = valor => `<div class="casillas-mod">${[['remoto', 'Trabajo remoto'], ['presencial', 'Trabajo presencial']]
+    .map(([v, t]) => `<button type="button" data-mod="${v}" class="casilla ${valor === v ? 'activo' : ''}"><span>${valor === v ? '☑' : '☐'}</span> ${t}</button>`).join('')}</div>`;
   function pedirClave(reintento) {
     return new Promise(res => {
       let listo = false;
@@ -158,6 +161,9 @@
       res: actual.res || '', feriadoNombre: actual.feriadoNombre || C.feriado(s) || '', nota: actual.nota || '', obs: actual.obs || ''
     };
     let obsEditada = actual.guardado && actual.obs !== C.generarObs(s, d);
+    const finde = f.getDay() === 0 || f.getDay() === 6;
+    const conTrabajo = t => ['normal', 'turno', 'posturno', 'otro'].includes(t) && !(finde && t === 'normal');
+    let mod = C.modalidad(s);
     const sig = C.iso(C.sumarDias(f, 1));
     const botones = Object.entries(C.TIPOS).map(([k, t]) =>
       `<button type="button" class="tipo ${COLOR[k]}" data-tipo="${k}">${t.nombre}</button>`).join('');
@@ -167,6 +173,7 @@
       <div id="campos"></div>
       <p class="paso">Así saldrá en observaciones</p>
       <textarea id="obs" rows="3" placeholder="(vacío)"></textarea>
+      <p class="obs-mod" id="obs-mod"></p>
       <button type="button" class="enlace" id="regenerar">↺ Volver al texto automático</button>
       ${C.completo('asis', s) ? '<p class="nota-aviso chica">✔ Este día está <b>completado</b>. Si tocas "Guardar", volverá a <b>por completar</b>.</p>' : ''}
       <div class="botones-fin">
@@ -190,14 +197,18 @@
           <input type="date" id="hasta" min="${s}" value="${d.hasta || s}">
           <small class="ayuda" id="cuantos"></small>`;
         if (d.tipo === 'feriado') h += `<p class="paso">2. Nombre del feriado</p><input id="fer" value="${esc(d.feriadoNombre)}" placeholder="Ej.: NAVIDAD">`;
+        if (conTrabajo(d.tipo)) h += `<p class="paso">Opcional: ¿remoto o presencial?</p>${casillasMod(mod)}`;
         if (d.tipo === 'turno') h += `<label class="check"><input type="checkbox" id="post" ${E().dias[sig] ? '' : 'checked'}> Marcar <b>posturno</b> el día siguiente</label>`;
         h += `<p class="paso">${d.tipo === 'otro' ? '2.' : 'Opcional:'} Nota adicional (permiso, motivo, etc.)</p>
           <input id="nota" value="${esc(d.nota)}" placeholder="Ej.: Permiso por cita médica de 10:00 a 13:00">`;
         campos.innerHTML = h;
         $$('input', campos).forEach(i => { i.addEventListener('input', leer); i.addEventListener('change', leer); });
+        $$('[data-mod]', campos).forEach(b => b.addEventListener('click', () => { mod = mod === b.dataset.mod ? '' : b.dataset.mod; leer(); pintar(); }));
         contar();
         if (!obsEditada) obs.value = C.generarObs(s, d);
+        verMod();
       };
+      const verMod = () => { const v = $('#obs-mod', panel); if (v) v.textContent = conTrabajo(d.tipo) && mod ? '+ ' + C.TEXTO_MODALIDAD[mod] : ''; };
       const contar = () => {
         const c = $('#cuantos', panel);
         if (!c) return;
@@ -234,6 +245,7 @@
         if (d.tipo === 'feriado') guardado.feriadoNombre = d.feriadoNombre;
         const esDefecto = d.tipo === 'normal' && d.entrada === p.entrada && d.salida === p.salida && !guardado.obs && !C.feriado(s);
         if (esDefecto) delete E().dias[s]; else E().dias[s] = guardado;
+        C.ponerModalidad(s, conTrabajo(d.tipo) ? mod : '');
         // "Guardar y completar" => completado; "Guardar" => por completar
         const estadoNuevo = !!completar; // "Guardar" siempre deja el día por completar
         C.marcarCompleto('asis', s, estadoNuevo);
@@ -417,7 +429,7 @@
       const vacio = !(fila.desc || '').trim();
       cont.innerHTML = `<div class="lectura">
           ${vacio ? '<p class="ayuda">Sin actividades.</p>' : `<p class="texto-dia">${esc(fila.desc).replace(/\n/g, '<br>')}</p>`}
-          ${!vacio ? `<p class="ayuda">Cantidad: <b>${esc(fila.cant) || '—'}</b> · Prioridad: <b>${esc(fila.prio) || '—'}</b>${fila.obs ? ` · Obs.: ${esc(fila.obs)}` : ''}</p>` : ''}
+          ${!vacio ? `<p class="ayuda">Cantidad: <b>${esc(fila.cant) || '—'}</b> · Prioridad: <b>${esc(fila.prio) || '—'}</b>${fila.obs ? ` · Obs.: ${esc(fila.obs)}` : ''}${C.textoModalidad(s) ? ` · <b>${C.textoModalidad(s)}</b>` : ''}</p>` : ''}
         </div>
         <button type="button" class="btn ancho" id="editar-dia">✏️ Editar este día</button>
         <p class="ayuda centro">Si tocas <b>Guardar</b>, el día pasará a <b>por completar</b>; para dejarlo listo usa <b>Guardar y marcar como completado</b>.</p>`;
@@ -425,6 +437,9 @@
       return;
     }
 
+    const conTrab = C.diaConTrabajo(s);
+    const modOriginal = conTrab ? C.modalidad(s) : '';
+    let mod = modOriginal;
     const original = { ...fila };
     const d = { ...fila }; delete d.guardado; delete d.auto;
     const pintar = () => {
@@ -437,6 +452,8 @@
           <div class="campo">Prioridad<div class="segmento">${['A', 'B', 'C'].map(x => `<button type="button" data-prio="${x}" class="${d.prio === x ? 'activo' : ''}">${x}</button>`).join('')}</div></div>
         </div>
         <label class="campo">Observaciones<input data-c="obs" value="${esc(d.obs)}" placeholder="Ej.: Caso Ventosilla: 3 h."></label>
+        ${conTrab ? `<div class="campo">Opcional: ¿remoto o presencial?${casillasMod(mod)}</div>
+          ${mod ? `<small class="ayuda">En observaciones saldrá también: <b>${C.TEXTO_MODALIDAD[mod]}</b></small>` : ''}` : ''}
         <details><summary>Más opciones</summary>
           <label class="check"><input type="checkbox" data-c="marca" ${d.marca ? 'checked' : ''}> Poner la X en ${C.DIAS_CORTO[k]}</label>
           <div class="fila-campos"><label class="campo">Indicador<input data-c="ind" value="${esc(d.ind)}"></label>
@@ -456,7 +473,8 @@
       const ta = $('[data-c=desc]', cont);
       const ajustar = () => { ta.style.height = 'auto'; ta.style.height = (ta.scrollHeight + 2) + 'px'; };
       ajustar(); ta.addEventListener('input', ajustar);
-      const marcar = () => { sucio = textoPlano(d) !== textoPlano(original); $('.aviso-sucio', cont).hidden = !sucio; };
+      const marcar = () => { sucio = textoPlano(d) !== textoPlano(original) || mod !== modOriginal; $('.aviso-sucio', cont).hidden = !sucio; };
+      $$('[data-mod]', cont).forEach(b => b.addEventListener('click', () => { leer(); mod = mod === b.dataset.mod ? '' : b.dataset.mod; pintar(); marcar(); }));
       const leer = () => {
         const prio = $('.segmento .activo', cont);
         Object.assign(d, {
@@ -498,6 +516,7 @@
       const guardar = completar => {
         leer();
         guardarDiaAnexo(semana, k, d);
+        if (conTrab) C.ponerModalidad(s, mod);
         const nuevo = !!completar; // "Guardar" siempre deja el día por completar
         C.marcarCompleto('anexo', s, nuevo);
         C.guardar(); sucio = false;

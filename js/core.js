@@ -94,7 +94,7 @@
   /* ---------- Estado guardado en el teléfono ---------- */
   function estadoVacio() {
     return { version: 1, perfil: { ...PERFIL_INICIAL }, frases: FRASES_INICIALES.slice(), dias: {}, anexo: {},
-      completos: { asis: {}, anexo: {} }, completoHasta: COMPLETO_HASTA };
+      completos: { asis: {}, anexo: {} }, completoHasta: COMPLETO_HASTA, modalidad: {} };
   }
   // Todo lo anterior a esta fecha (inclusive) ya se considera completado, salvo que se haya vuelto a editar
   const COMPLETO_HASTA = '2026-12-13';
@@ -119,6 +119,7 @@
         const e = JSON.parse(raw);
         estado = { ...estadoVacio(), ...e, perfil: { ...PERFIL_INICIAL, ...(e.perfil || {}) } };
         if (!estado.completos) estado.completos = { asis: {}, anexo: {} };
+        if (!estado.modalidad) estado.modalidad = {};
       }
     } catch (err) { console.warn('No se pudo leer los datos guardados', err); }
     return estado;
@@ -177,6 +178,39 @@
     const f = feriado(s);
     if (f) return { tipo: 'feriado', feriadoNombre: f, obs: `FERIADO ${f}`, auto: true };
     return { tipo: 'normal', entrada: estado.perfil.entrada, salida: estado.perfil.salida, obs: '', auto: true };
+  }
+
+  /* ---------- Trabajo remoto / presencial ---------- */
+  const TIPOS_CON_TRABAJO = ['normal', 'turno', 'posturno', 'otro'];
+  // ¿Ese día se trabajó? (no vacaciones, licencia, feriado; sábados y domingos solo con turno/posturno)
+  function diaConTrabajo(s) {
+    const a = diaAsistencia(s);
+    if (!TIPOS_CON_TRABAJO.includes(a.tipo)) return false;
+    const g = deIso(s).getDay();
+    return !((g === 0 || g === 6) && a.tipo === 'normal');
+  }
+  // 'remoto' | 'presencial' | '' : solo lo que se marcó en ese día
+  function modalidad(s) {
+    if (!diaConTrabajo(s)) return '';
+    return (estado.modalidad || {})[s] || '';
+  }
+  function ponerModalidad(s, valor) {
+    if (!estado.modalidad) estado.modalidad = {};
+    if (valor) estado.modalidad[s] = valor; else delete estado.modalidad[s];
+  }
+  const TEXTO_MODALIDAD = { remoto: 'TRABAJO REMOTO', presencial: 'TRABAJO PRESENCIAL' };
+  const textoModalidad = s => TEXTO_MODALIDAD[modalidad(s)] || '';
+  const unir = (...t) => t.map(x => (x || '').trim()).filter(Boolean).join('\n');
+  // Observaciones finales del reporte de asistencia (con la modalidad al final)
+  function obsAsistencia(s) { return unir(diaAsistencia(s).obs, textoModalidad(s)); }
+  // Filas del Anexo 4 para el Excel / impresión (observaciones con la modalidad)
+  function filasSemanaFinal(semana) {
+    return filasSemana(semana).map((f, k) => {
+      const s = iso(sumarDias(deIso(semana), k));
+      const t = (f.desc || '').trim();
+      if (!t || esAusencia(t)) return f;
+      return { ...f, obs: unir(f.obs, textoModalidad(s)) };
+    });
   }
 
   /* ---------- Anexo 4 ---------- */
@@ -249,6 +283,7 @@
     set estado(e) { estado = e; },
     estadoVacio, cargar, guardar, completo, marcarCompleto,
     generarObs, diaAsistencia, textoResolucion,
-    diaAnexo, sugerenciaAnexo, filasSemana, textoSemana, hayTrabajo, esAusencia
+    diaAnexo, sugerenciaAnexo, filasSemana, filasSemanaFinal,
+    diaConTrabajo, modalidad, ponerModalidad, textoModalidad, obsAsistencia, TEXTO_MODALIDAD, textoSemana, hayTrabajo, esAusencia
   };
 })();

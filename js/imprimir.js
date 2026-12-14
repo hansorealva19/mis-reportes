@@ -15,7 +15,7 @@
     for (let d = 1; d <= n; d++) {
       const f = new Date(y, m, d), s = C.iso(f), dia = C.diaAsistencia(s);
       const horas = C.TIPOS[dia.tipo] ? C.TIPOS[dia.tipo].horas : true;
-      const obs = dia.obs || '';
+      const obs = C.obsAsistencia(s);
       const alto = C.altoFila([[obs, 62]], 30);
       filas += `<tr style="height:${alto}pt"><td>${d}</td><td>${C.DIAS[f.getDay()]}</td><td>${C.pad(d)}/${C.pad(m + 1)}/${y}</td>
         <td>${horas ? fmtHora(dia.entrada) : ''}</td><td></td><td>${horas ? fmtHora(dia.salida) : ''}</td><td></td>
@@ -40,7 +40,7 @@
 
   function hojaAnexo(semana) {
     const p = C.estado.perfil;
-    const filas = C.filasSemana(semana);
+    const filas = C.filasSemanaFinal(semana);
     const cols = [5, 50, 4.43, 4.43, 4.43, 4.43, 4.43, 4.43, 4.43, 10, 14, 12, 12, 11, 42].map(px);
     const ancho = cols.reduce((a, b) => a + b, 0);
     const datos = [['ÓRGANO / FISCALÍA:', p.organo], ['UNIDAD ORGÁNICA / DESPACHO:', p.despacho],
