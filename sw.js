@@ -1,5 +1,5 @@
 /* Permite usar la app sin internet */
-const VERSION = 'registro-fiscal-v9';
+const VERSION = 'registro-fiscal-v10';
 const ARCHIVOS = [
   './', 'index.html', 'manifest.webmanifest', 'css/estilos.css',
   'js/config.js', 'js/logo.js', 'js/respaldo.js', 'js/xlsx.js', 'vendor/jszip.min.js', 'js/core.js', 'js/excel.js', 'js/importar.js', 'js/imprimir.js', 'js/app.js',
@@ -7,7 +7,7 @@ const ARCHIVOS = [
 ];
 
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(VERSION).then(c => c.addAll(ARCHIVOS)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(VERSION).then(c => c.addAll(ARCHIVOS.map(u => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', e => {

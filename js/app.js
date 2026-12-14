@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   const C = window.Core;
-  const VERSION_APP = '9 (14 dic, guardar = por completar)';
+  const VERSION_APP = '10 (14 dic)';
   C.cargar();
   const E = () => C.estado;
   const $ = (s, r = document) => r.querySelector(s);
@@ -697,5 +697,12 @@
 
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {
     navigator.serviceWorker.register('sw.js').catch(() => {});
+    // Cuando llega una versión nueva de la app, se recarga sola (si no hay nada sin guardar)
+    const habiaControl = !!navigator.serviceWorker.controller;
+    let recargado = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (!habiaControl || recargado || sucio || document.querySelector('.fondo')) return;
+      recargado = true; location.reload();
+    });
   }
 })();
